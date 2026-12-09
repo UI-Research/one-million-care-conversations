@@ -182,6 +182,35 @@ Routing facts established empirically (not stated in any document):
     (grammar fix). Aliased.
   - DATA LOG quirk: a file name typed with a leading "- " bullet; the ingest
     strips it.
+- **September 2026 data (logged 2026-10-30, synced 2026-12-09)**: 50 files —
+  survey f1/f2/f4/f6 closed + open (852 new responses: 611 complete, 241
+  partial, plus one from Oct 1), canvass c1/c3/c4, 6 group interviews, 15
+  voicemail transcripts, a digital (email/SMS/social media) export with three
+  tabs, and a second pre-launch poll file. New facts:
+  - **The DATA LOG relabels the original canvass launch files `C1`** (they
+    were `f1`), the same label as the revised form's files. The launch form
+    was evidently edited in place, so the cleaning sorts canvass files by
+    header (revised = asks the "Do you need care…" screener), not by label.
+  - **`f1f4f6` combined export** (Sep 1–14, comma-delimited): contains the f4
+    and f6 respondents again (210 of the 222 cross-file duplicates); kept
+    once from the form-specific file. The other 12 are identical copies in
+    overlapping f4 partial files (Sep 1–13 and Sep 11–21).
+  - **Blank "complete" rows**: 19 complete responses with no answers at all
+    (no q1, no q6), all in `f1` complete exports, Aug 25–Sep 23. They count
+    toward the complete totals today. Ask CAG what they are.
+  - **Paid-provider double battery continued through 2026-09-23** (5 more,
+    f1 and f6), consistent with CAG's fix landing around Sept 25.
+  - **New canvass version `c4` ("walk")**: 2,390 rows, five columns only:
+    `Date` (Excel date, no time), `Zipcode` (float, "28655.0"; 7 have lost a
+    leading zero), the screener, "What's been hard…", and `VAN_ID`
+    (EveryAction voter ID, as a float). Status "Unknown" in the log.
+    `VAN_ID` is not a contact ID: 58 IDs repeat (one 40 times in one ZIP,
+    with different answers on different days) and 53 rows are exact
+    duplicates. Held back from cleaning until we decide how to count
+    contacts. Screener: 930 Yes, 1,402 No, 58 blank; 1,000 wrote text.
+  - The ingest now knows the `Voicemails` and `Digital (…)` tool types (both
+    set aside for the text-analysis pipeline) and strips "3.\t" numbering in
+    DATA LOG file-name cells.
 - **Delivery file-name drift seen so far** (all handled by the file-selection
   patterns in `01_clean-data.qmd` and the name normalization in
   `00_ingest-raw.R`): trailing underscore padding (`_____`), a space before

@@ -178,11 +178,24 @@ real_closed <- deliveries |>
   filter(folder == "Raw data backups", !test, content == "closed")
 
 survey_files <- real_closed |> filter(tool == "survey") |> pull(file)
-# the canvassing form was revised in Aug 2026 (forms numbered c1, c2, ...);
-# the earlier form's files say f1. The two ask different questions and are
-# cleaned separately.
-canvassing_files         <- real_closed |> filter(tool == "canvass", str_starts(form, "f")) |> pull(file)
-canvassing_revised_files <- real_closed |> filter(tool == "canvass", str_starts(form, "c")) |> pull(file)
+# the canvassing form was revised in Aug 2026. The two forms ask different
+# questions and are cleaned separately. The form number cannot tell them
+# apart: the October data log relabeled the earlier form's files "C1", the
+# same label the revised form uses. The revised form is the one that asks
+# the "Do you need care..." screener, so each file is sorted by its headers.
+asks_screener <- \(file) {
+  read_excel(file.path(raw_dir, file), n_max = 0) |>
+    names() |>
+    str_detect(regex("^1\\. Do you need care or is there someone", ignore_case = TRUE)) |>
+    any()
+}
+# the c4 "walk" export (Sep 2026) is held back until we settle how to handle
+# its contact IDs, which repeat across different people (see SURVEY.md)
+held_back <- real_closed |> filter(tool == "canvass", form == "c4") |> pull(file)
+canvass_closed <- real_closed |> filter(tool == "canvass", !file %in% held_back) |>
+  mutate(revised = map_lgl(file, asks_screener))
+canvassing_files         <- canvass_closed |> filter(!revised) |> pull(file)
+canvassing_revised_files <- canvass_closed |> filter(revised) |> pull(file)
 
 set_aside <- deliveries |>
   filter(!file %in% c(survey_files, canvassing_files, canvassing_revised_files)) |>
@@ -190,6 +203,9 @@ set_aside <- deliveries |>
     test                ~ "pre-launch test delivery",
     tool == "interview" ~ "interview transcript — text-analysis pipeline",
     tool == "poll"      ~ "pre-launch One Question Poll — text-analysis pipeline",
+    tool == "voicemail" ~ "voicemail transcripts — text-analysis pipeline",
+    tool == "digital"   ~ "email, SMS, and social media export — text-analysis pipeline",
+    file %in% held_back ~ "canvass walk export — held back: contact IDs repeat across people",
     content == "open"   ~ "open-text export — text-analysis pipeline",
     TRUE                ~ NA_character_
   ))
@@ -907,9 +923,10 @@ Two small fixes:
 - **ZIP codes** pick up a stray `.0` from the export and lose their leading
   zeros, so both are repaired. Any ZIP that still is not five digits is
   flagged.
-- **People delivered twice.** The complete-response export for August 13–31
-  labelled `f1` also contains the respondents delivered in the `f4` and `f6`
-  files for the same period. Each of those people is kept once, from the
+- **People delivered twice.** Two complete-response exports labelled `f1`
+  (August 13–31 and September 1–14) also contain the respondents delivered in
+  the `f4` and `f6` files for the same period, and two September partial
+  exports overlap by a few days. Each of those people is kept once, from the
   file that names their actual form.
 
 ```{r}
@@ -921,8 +938,8 @@ survey <- survey |>
   ) |>
   relocate(respondent_id, submitted_at, form_version, response_status, delivery)
 
-# The Aug 13-31 "f1 complete" export also contains the f4 and f6 respondents
-# for the same window, so one person can arrive in two files. Keep the copy
+# The Aug 13-31 and Sep 1-14 "f1" complete exports also contain the f4 and f6
+# respondents for the same window, and the Sep partial exports overlap, so one person can arrive in two files. Keep the copy
 # from the form-specific file (it carries the right form_version) and drop the
 # f1 copy; anything still duplicated after that is a real problem.
 duplicated_ids <- survey$respondent_id[duplicated(survey$respondent_id)]
@@ -1163,6 +1180,12 @@ survey questions, `c2` (used at the Daisy Chain event) has only the two new
 questions, and `c3` has the canvasser fields and the two questions but not the
 survey questions. Because the questions differ from the earlier form's, these
 responses are cleaned into their own file and reported separately.
+
+Files are sorted into the two forms by their questions, not their labels:
+since October the data log labels the earlier form's files `C1` too. A fourth
+version, `c4` (a door-to-door walk export with the two questions, a ZIP code,
+and a contact ID), arrived with the September data. It is held back for now
+because the same contact ID appears on different people's answers.
 
 Columns a version does not carry are simply absent for its rows. The
 canvasser's street-address columns in `c3` must be empty, as for the survey.

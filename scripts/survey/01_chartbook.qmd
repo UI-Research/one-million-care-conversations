@@ -1010,8 +1010,10 @@ In August the coalition changed the canvassing form: the yes/no
 connection-to-care question and the challenge checklist were replaced by
 "Do you need care or is there someone in your life you help take care of?"
 and a free-text "What's been hard about that?" There are three versions of
-the revised form, with different questions; almost all responses so far come
-from the Daisy Chain event (`c2`), which asked only the two new questions.
+the revised form in this chartbook, with different questions; most responses
+so far come from the Daisy Chain event (`c2`), which asked only the two new
+questions. A fourth version (`c4`, door-to-door walks in September) is not
+included yet.
 Because the questions differ, these contacts are kept apart from the funnel
 and challenge charts above.
 
