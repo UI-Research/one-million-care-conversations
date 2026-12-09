@@ -136,9 +136,9 @@ log_col <- function(pattern) {
 # case ("F1"); some delivered filenames carry trailing underscore padding or a
 # space before the extension that the log omits. One log cell may list several
 # files on separate lines (the interview transcripts), so split those first.
-# (also strips a leading "- " bullet that appears when a file is typed into
-# a cell as a list item)
-normalize <- \(x) x |> str_trim() |> str_remove("^[-•*]\\s*") |> str_remove("_+$") |> str_to_lower()
+# (also strips a leading "- " bullet or "3.\t" number that appears when a
+# file is typed into a cell as a list item)
+normalize <- \(x) x |> str_trim() |> str_remove("^([-•*]|\\d+\\.)\\s*") |> str_remove("_+$") |> str_to_lower()
 
 # free-text collection windows: "6/4-7/10", "6/8 to 6/9", "8/1-8/1", a bare
 # Excel serial for a single day, or text like "Unknown" (-> NA). The year is
@@ -187,6 +187,8 @@ log_rows <- log_rows |>
       str_detect(tt, "^survey")                      ~ "survey",
       str_detect(tt, "^canvas")                      ~ "canvass",
       str_detect(tt, "^interview")                   ~ "interview",
+      str_detect(tt, "^voicemail")                   ~ "voicemail",
+      str_detect(tt, "^digital")                     ~ "digital",
       TRUE                                           ~ NA_character_
     ),
     form_log     = str_match(tt, "\\(([fc]\\d)\\)")[, 2],
@@ -214,7 +216,7 @@ log_rows <- log_rows |>
 unknown_tool <- log_rows |> filter(is.na(tool))
 if (nrow(unknown_tool) > 0) {
   cli::cli_abort(c(
-    "DATA LOG tool type{?s} the parser does not recognize — extend the rules in this script:",
+    "{cli::qty(n_distinct(unknown_tool$tool_type))}DATA LOG tool type{?s} the parser does not recognize — extend the rules in this script:",
     set_names(unique(unknown_tool$tool_type), rep("x", n_distinct(unknown_tool$tool_type)))
   ))
 }
@@ -239,7 +241,7 @@ box_files <- listing |>
 dup_names <- c(box_files$key[duplicated(box_files$key)], log_rows$name[duplicated(log_rows$name)])
 if (length(dup_names) > 0) {
   cli::cli_abort(c(
-    "Duplicate filename{?s} (after normalization) on Box or in the DATA LOG:",
+    "{cli::qty(length(unique(dup_names)))}Duplicate filename{?s} (after normalization) on Box or in the DATA LOG:",
     set_names(unique(dup_names), rep("x", length(unique(dup_names))))
   ))
 }
