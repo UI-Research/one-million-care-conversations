@@ -200,17 +200,47 @@ Routing facts established empirically (not stated in any document):
     toward the complete totals today. Ask CAG what they are.
   - **Paid-provider double battery continued through 2026-09-23** (5 more,
     f1 and f6), consistent with CAG's fix landing around Sept 25.
-  - **New canvass version `c4` ("walk")**: 2,390 rows, five columns only:
-    `Date` (Excel date, no time), `Zipcode` (float, "28655.0"; 7 have lost a
-    leading zero), the screener, "What's been hard…", and `VAN_ID`
-    (EveryAction voter ID, as a float). Status "Unknown" in the log.
-    `VAN_ID` is not a contact ID: 58 IDs repeat (one 40 times in one ZIP,
-    with different answers on different days) and 53 rows are exact
-    duplicates. Held back from cleaning until we decide how to count
-    contacts. Screener: 930 Yes, 1,402 No, 58 blank; 1,000 wrote text.
+  - **New canvass version `c4` ("walk")**: a VAN export, 2,390 rows: date (no
+    time), ZIP (float, "28655.0"), the screener, the challenge **checklist**
+    (comma-separated, title case), and `VAN_ID`. The open question is in the
+    paired `_open` file. `VAN_ID` is not a contact ID: 58 IDs repeat, one of
+    them 40 times.
   - The ingest now knows the `Voicemails` and `Digital (…)` tool types (both
     set aside for the text-analysis pipeline) and strips "3.\t" numbering in
     DATA LOG file-name cells.
+- **October 2026 data (logged 2026-12-04, synced 2026-12-11)**: 45 files.
+  Survey f1/f2/f3/f4/f6 (1,068 responses dated Oct 1 to Nov 2 in the clean
+  file), canvass c1/c3/c4, a "holdingco" open-text file, voicemails, SMS,
+  social media comments, and Meta ads. New facts:
+  - **Two logged files are not on Box**: an f1 complete closed export marked
+    "LINK BROKEN" (9 people on Oct 9, going by its open file) and
+    `digi_meta_20261026-20261031`. Both are named in `known_missing` in the
+    ingest; remove them there when they arrive.
+  - `nopii_surv_export_20261001-20261031_f6_complete_open` holds
+    closed-question data; the log ("closed") is right, the file name is not.
+  - **"Everyday support like meals and transportation" was added to q3b, q3c,
+    and q3d**, first seen Oct 30. Blank (NA) for anyone before that date.
+  - **No double battery in October**: the last case is 2026-09-23.
+  - **Blank "complete" rows continue**: 37 in all (17 in October, 1 in
+    November). A complete row with no q1 has no answers at all.
+  - **"TRUE" as an answer** appears only in partial exports (since June): 48
+    answers from 39 people. Read as the "Other" box ticked with no text, and
+    counted as `_other`. Not confirmed with CAG.
+  - **Canvass 2.0 arrived** (c1 and c3, October): q2 is the checklist.
+  - **`c4` phone banking**: 19,551 rows, 19,494 dated Oct 6. Teresa's rule
+    (2026-12-11): q1 blank or "Rather not say" and q2 blank is a
+    non-response. 4,723 rows meet it; 22 have text, all caller notes. The
+    rule is **phone only**: at the door, rows with no checklist answers often
+    have a real comment. "No" is 93% of what is left; ask CAG whether it was
+    a spoken answer or a default.
+  - **`c4` walk files overlap**: the September file runs to Oct 4 and the two
+    October files share Oct 15. 678 repeated rows removed. After that, 111
+    ID-and-day pairs still have more than one row (242 rows) with slightly
+    different answers; all are kept.
+- **Joining closed and open files**: for Formstack files the ID alone matches
+  every row and is unique. Do not join on the timestamp: some open files carry
+  no time (Sept f1, c1) or no date (June f1). For `c4` the ID repeats, so the
+  files are matched row by row after checking ID and date agree.
 - **Delivery file-name drift seen so far** (all handled by the file-selection
   patterns in `01_clean-data.qmd` and the name normalization in
   `00_ingest-raw.R`): trailing underscore padding (`_____`), a space before

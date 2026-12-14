@@ -189,23 +189,22 @@ asks_screener <- \(file) {
     str_detect(regex("^1\\. Do you need care or is there someone", ignore_case = TRUE)) |>
     any()
 }
-# the c4 "walk" export (Sep 2026) is held back until we settle how to handle
-# its contact IDs, which repeat across different people (see SURVEY.md)
-held_back <- real_closed |> filter(tool == "canvass", form == "c4") |> pull(file)
-canvass_closed <- real_closed |> filter(tool == "canvass", !file %in% held_back) |>
+# the c4 walk and phone-bank files come from a different system (VAN) with
+# their own column names and IDs, and have their own step below
+canvassing_van_files <- real_closed |> filter(tool == "canvass", form == "c4") |> pull(file)
+canvass_closed <- real_closed |> filter(tool == "canvass", !file %in% canvassing_van_files) |>
   mutate(revised = map_lgl(file, asks_screener))
 canvassing_files         <- canvass_closed |> filter(!revised) |> pull(file)
 canvassing_revised_files <- canvass_closed |> filter(revised) |> pull(file)
 
 set_aside <- deliveries |>
-  filter(!file %in% c(survey_files, canvassing_files, canvassing_revised_files)) |>
+  filter(!file %in% c(survey_files, canvassing_files, canvassing_revised_files, canvassing_van_files)) |>
   mutate(why = case_when(
     test                ~ "pre-launch test delivery",
     tool == "interview" ~ "interview transcript — text-analysis pipeline",
     tool == "poll"      ~ "pre-launch One Question Poll — text-analysis pipeline",
     tool == "voicemail" ~ "voicemail transcripts — text-analysis pipeline",
     tool == "digital"   ~ "email, SMS, and social media export — text-analysis pipeline",
-    file %in% held_back ~ "canvass walk export — held back: contact IDs repeat across people",
     content == "open"   ~ "open-text export — text-analysis pipeline",
     TRUE                ~ NA_character_
   ))
@@ -233,7 +232,7 @@ under the fold.
 #| label: files-cleaned
 #| echo: false
 deliveries |>
-  filter(file %in% basename(c(survey_files, canvassing_files, canvassing_revised_files))) |>
+  filter(file %in% basename(c(survey_files, canvassing_files, canvassing_revised_files, canvassing_van_files))) |>
   transmute(
     file, tool, form, status, delivered,
     covers = if_else(is.na(collection_start), "not recorded",
@@ -515,6 +514,7 @@ multiselect_options <- list(
   q3b = c(
     affordable_quality = "Affordable, high quality care for an aging adult, a child, someone with a disability, or myself",
     backup             = "Backup care for emergencies or unexpected needs",
+    everyday_support   = "Everyday support like meals and transportation", # added to the form about Oct 30, 2026
     extended_childcare = "Extended child care options such as before 9:00AM, after 5:00PM, or during the summer",
     financial          = "Financial support for care expenses",
     navigation_help    = "Help with finding, understanding, and accessing available care options",
@@ -535,6 +535,7 @@ multiselect_options <- list(
   q3c = c(
     affordable_quality = "Affordable, high quality care for an aging adult, a child, someone with a disability, or myself",
     backup             = "Backup care for emergencies or unexpected needs",
+    everyday_support   = "Everyday support like meals and transportation", # added to the form about Oct 30, 2026
     extended_childcare = "Extended child care options such as before 9:00AM, after 5:00PM, or during the summer",
     financial          = "Financial support for care expenses",
     navigation_help    = "Help with finding, understanding, and accessing available care options",
@@ -566,6 +567,7 @@ multiselect_options <- list(
   q3d = c(
     affordable_quality = "Affordable, high quality care for an aging adult, a child, someone with a disability, or myself",
     backup             = "Backup care for emergencies or unexpected needs",
+    everyday_support   = "Everyday support like meals and transportation", # added to the form about Oct 30, 2026
     extended_childcare = "Extended child care options such as before 9:00AM, after 5:00PM, or during the summer",
     financial          = "Financial support for care expenses",
     navigation_help    = "Help with finding, understanding, and accessing available care options",
@@ -638,6 +640,15 @@ survey <- reduce(
   \(data, col) encode_multiselect(data, col, multiselect_options[[col]]),
   .init = survey
 )
+
+# "Everyday support" was already an answer to q3a; it first appears on q3b,
+# q3c, and q3d on October 30, 2026. Earlier respondents were never offered it
+# there, so they are blank (NA), not "didn't select".
+blank_before_offered <- \(data) mutate(data, across(
+  any_of(str_c(c("q3b", "q3c", "q3d"), "_everyday_support")),
+  \(x) if_else(as_date(submitted_at) < as_date("2026-10-30"), NA, x)
+))
+survey <- blank_before_offered(survey)
 ```
 
 Every choose-all-that-apply question ends with an "Other" checkbox and a
@@ -941,17 +952,20 @@ survey <- survey |>
 # The Aug 13-31 and Sep 1-14 "f1" complete exports also contain the f4 and f6
 # respondents for the same window, and the Sep partial exports overlap, so one person can arrive in two files. Keep the copy
 # from the form-specific file (it carries the right form_version) and drop the
-# f1 copy; anything still duplicated after that is a real problem.
-duplicated_ids <- survey$respondent_id[duplicated(survey$respondent_id)]
+# f1 copy. People are matched by ID; the date is the tie-breaker, so the same
+# ID on two different days would be kept as two responses.
+duplicated_ids <- survey$respondent_id[duplicated(select(survey, respondent_id, submitted_at) |>
+                                                    mutate(submitted_at = as_date(submitted_at)))]
 survey <- survey |>
   arrange(respondent_id, form_version == "f1") |> # non-f1 copy first
-  distinct(respondent_id, .keep_all = TRUE)
+  distinct(respondent_id, day = as_date(submitted_at), .keep_all = TRUE) |>
+  select(-day)
 if (length(duplicated_ids) > 0) {
   cli::cli_warn("{length(unique(duplicated_ids))} respondent{?s} appeared in two deliveries; kept the form-specific copy")
 }
 still_duplicated <- survey$respondent_id[duplicated(survey$respondent_id)]
 if (length(still_duplicated) > 0) {
-  cli::cli_abort("Duplicated respondent ID{?s} within a single delivery: {.val {unique(still_duplicated)}}")
+  cli::cli_warn("{length(unique(still_duplicated))} survey ID{?s} appear on more than one day; kept as separate responses")
 }
 
 bad_zip <- survey |> filter(!is.na(zip), !str_detect(zip, "^\\d{5}$"))
@@ -1119,6 +1133,7 @@ without agreeing.
 ```{r}
 #| label: canvassing-clean
 canvassing <- canvassing |>
+  blank_before_offered() |>
   mutate(
     respondent_id   = normalize_id(respondent_id),
     canvass_mode    = to_factor(canvass_mode, c("Door-to-door", "Phone", "Other In Person")),
@@ -1182,10 +1197,10 @@ survey questions. Because the questions differ from the earlier form's, these
 responses are cleaned into their own file and reported separately.
 
 Files are sorted into the two forms by their questions, not their labels:
-since October the data log labels the earlier form's files `C1` too. A fourth
-version, `c4` (a door-to-door walk export with the two questions, a ZIP code,
-and a contact ID), arrived with the September data. It is held back for now
-because the same contact ID appears on different people's answers.
+since October the data log labels the earlier form's files `C1` too. In the
+files from October on, question 2 is a checklist of challenges again, followed
+by an optional open question. A fourth version, `c4`, covers door-to-door walks and
+phone banking and is described in its own step below.
 
 Columns a version does not carry are simply absent for its rows. The
 canvasser's street-address columns in `c3` must be empty, as for the survey.
@@ -1203,10 +1218,9 @@ col_map_canv_revised <- c(
   responded         = col_map_canv[["responded"]],
   screener          = "1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",
   hard_text         = "2. What’s been hard about that?",
-  # Canvass 2.0 (launched 2026-08-25, not yet delivered): question 2 became a
-  # checklist with the original form's challenge labels, and an optional open
-  # question 3 was added. Header wording is from the form PDF; the first
-  # delivery will confirm it.
+  # Canvass 2.0 (first delivered December 2026): question 2 became a checklist
+  # with the original form's challenge labels, and an optional open question 3
+  # was added (delivered in the open file).
   canvass_challenges = "2. What's been hard or worries you about that?",
   change_text       = "3. What's one thing you would change about care–whether it's for your kids, aging family members, people with disabilities, yourself, or the people around you? (Optional)",
   continue_full     = col_map_canv[["continue_full"]],
@@ -1231,13 +1245,131 @@ count(canvassing_revised, delivery, form_version, response_status, name = "respo
   tbl("Responses in each revised-form file", columns = list(delivery = colDef(minWidth = 380)))
 ```
 
+### Door-to-door walks and phone banking (`c4`)
+
+These files come from VAN, the coalition's voter-contact system, not from the
+form itself. They carry a ZIP code, a date, the two questions, and the open
+question, and they need four steps of their own:
+
+- **Match closed and open files.** Each export comes as two files, one with
+  the checklist answers and one with the open text. They are put side by side
+  after confirming that the ID and the date agree on every row. ID alone is
+  not enough here, because a VAN ID can appear on several rows.
+- **Remove repeated rows.** The files overlap in time. A row is dropped only
+  when ID, date, and every answer are the same as another row's. The rows that
+  remain each count as one contact, so someone contacted twice counts twice.
+- **Drop phone calls with no response.** A phone contact is dropped when the
+  first question is blank or "Rather not say" and the second is blank. We read
+  the text left on those rows: all of it is the caller's notes ("no
+  answer", "number not in service"), and none of it answers the question.
+- **Keep the same pattern at the door.** Door-to-door rows with no checklist
+  answers often have a real comment in the open question, so the phone rule is
+  not applied to them.
+
+```{r}
+#| label: canvassing-van
+van_headers <- c(
+  van_id = "van_id", van_id = "vanID", van_id = "VAN_ID", van_id = "Van ID",
+  submitted_at = "conversation_date", submitted_at = "date_contacted", submitted_at = "Date",
+  canvasser_zip = "canvass_zip", canvasser_zip = "zip_code", canvasser_zip = "Zipcode",
+  screener = "canvass_care_connection", screener = "care4some1",
+  screener = "1. Do you need care or is there someone in your life you help take care of - a kid, a parent, a grandparent, or anyone else?",
+  canvass_challenges = "canvass_care_challenges", canvass_challenges = "challenge_to_care",
+  canvass_challenges = "2. What's been hard about that?",
+  challenges_other = "canvass_care_challenges_other",
+  change_text = "canvass_care_change", change_text = "chng_abt_cre",
+  change_text = "3. What's one thing you would change about care-whether it's for your kids, aging family members, people with disabilities, or yourself, or the people around you? (Optional)"
+)
+read_van <- function(file, needs) {
+  x <- read_excel(file.path(raw_dir, file), col_types = "text") |>
+    rename_with(\(h) str_squish(normalize_punctuation(h))) |>
+    mutate(across(everything(), \(cell) na_if(str_squish(normalize_punctuation(cell)), ""))) |>
+    rename(any_of(van_headers))
+  unknown <- setdiff(names(x), names(van_headers))
+  absent  <- setdiff(needs, names(x))
+  if (length(unknown) > 0 || length(absent) > 0) {
+    cli::cli_abort("{.file {file}}: unmapped columns {.val {unknown}}; missing columns {.val {absent}}")
+  }
+  mutate(x, van_id = normalize_id(van_id), submitted_at = excel_datetime(submitted_at))
+}
+
+# the open file has the same name apart from its ending ("c4phone" is a typo)
+stem <- \(file) file |> str_remove("_(closed|open)\\s*\\.xlsx$") |> str_replace("c4phone", "c4_phone")
+van_open_files <- deliveries |> filter(tool == "canvass", form == "c4", content == "open") |> pull(file)
+
+van_raw <- canvassing_van_files |>
+  map(\(file) {
+    open_file <- van_open_files[stem(van_open_files) == stem(file)]
+    if (length(open_file) != 1) cli::cli_abort("{.file {file}}: expected one matching open file, found {length(open_file)}")
+    closed <- read_van(file, c("van_id", "submitted_at", "canvasser_zip", "screener", "canvass_challenges"))
+    open   <- read_van(open_file, c("van_id", "submitted_at", "change_text"))
+    if (!identical(closed$van_id, open$van_id) || !identical(closed$submitted_at, open$submitted_at)) {
+      cli::cli_abort("{.file {file}}: ID and date do not agree row by row with the open file")
+    }
+    closed |>
+      mutate(
+        change_text  = open$change_text,
+        delivery     = file,
+        canvass_mode = if_else(str_detect(file, "phone"), "Phone", "Door-to-door")
+      )
+  }) |>
+  list_rbind() |>
+  mutate(
+    canvasser_zip = str_pad(str_remove(canvasser_zip, "\\.0$"), width = 5, pad = "0"),
+    screener      = str_to_sentence(screener),
+    # "Cost, Right Fit" -> "Cost|Right fit", the checklist's usual format
+    canvass_challenges = canvass_challenges |> str_split(",\\s*") |>
+      map_chr(\(x) if (all(is.na(x))) NA_character_ else str_flatten(str_to_sentence(x), "|"))
+  )
+# one file has a column for "other" challenges; nothing has been entered in it
+if ("challenges_other" %in% names(van_raw)) {
+  if (any(!is.na(van_raw$challenges_other))) cli::cli_abort("challenges_other now has answers; add it to the cleaning")
+  van_raw <- select(van_raw, -challenges_other)
+}
+
+van_contacts <- van_raw |>
+  distinct(van_id, submitted_at, canvass_mode, screener, canvass_challenges, change_text, .keep_all = TRUE)
+
+no_response <- with(van_contacts,
+  canvass_mode == "Phone" & (is.na(screener) | screener == "Rather not say") & is.na(canvass_challenges))
+# the notes on these rows were read by hand for October 2026; if the number
+# changes, a new delivery has notes nobody has read yet
+notes_read <- 22
+notes_now  <- sum(no_response & !is.na(van_contacts$change_text))
+if (notes_now != notes_read) {
+  cli::cli_warn("Phone non-responses with a note: {notes_now}, but {notes_read} were read. Read the new ones before dropping them.")
+}
+
+canvassing_van <- van_contacts |>
+  filter(!no_response) |>
+  # VAN IDs repeat, so the contact's ID is the VAN ID plus a running number
+  mutate(respondent_id = str_c("van", van_id, "-", row_number()), .by = van_id) |>
+  select(-van_id) |>
+  left_join(delivery_info, by = join_by(delivery))
+```
+
+```{r}
+#| label: canvassing-van-steps
+#| echo: false
+tibble(canvass_mode = c("Door-to-door", "Phone")) |>
+  left_join(count(van_raw, canvass_mode, name = "rows delivered")) |>
+  left_join(count(van_contacts, canvass_mode, name = "after removing repeated rows")) |>
+  left_join(count(canvassing_van, canvass_mode, name = "after dropping phone non-responses")) |>
+  suppressMessages() |>
+  rename(mode = canvass_mode) |>
+  tbl("Walk and phone-bank contacts at each step")
+```
+
+### Put the revised-form contacts together
+
 The survey questions, where a version carries them, are split into TRUE/FALSE
 columns with the same answer lists as before. The free-text answers are kept
 word for word for the text analysis and are not summarized here.
 
 ```{r}
 #| label: canvassing-revised-clean
-present <- intersect(names(canv_multiselect), names(canvassing_revised)) # includes the challenge checklist once the 2.0 form arrives
+present <- intersect(names(canv_multiselect), names(canvassing_revised))
+canvassing_revised <- bind_rows(canvassing_revised, canvassing_van)
 canvassing_revised <- reduce(
   present,
   \(data, col) encode_multiselect(data, col, canv_multiselect[[col]]),
@@ -1246,9 +1378,11 @@ canvassing_revised <- reduce(
 if ("q1" %in% present) canvassing_revised <- derive_pathway(canvassing_revised)
 
 canvassing_revised <- canvassing_revised |>
+  blank_before_offered() |>
   mutate(
-    respondent_id = normalize_id(respondent_id),
-    screener      = to_factor(screener, c("Yes", "No")),
+    respondent_id = if_else(form_version == "c4", respondent_id,
+                            normalize_id(if_else(form_version == "c4", NA, respondent_id))),
+    screener      = to_factor(screener, c("Yes", "No", "Unsure", "Rather not say")),
     across(any_of("canvass_mode"),    \(x) to_factor(x, c("Door-to-door", "Phone", "Other In Person"))),
     across(any_of("responded"),       \(x) to_factor(x, c("Yes - continue with questions", "No - not available"))),
     across(any_of("continue_full"),   \(x) to_factor(x, c("Yes - continuing", "No - not continuing"))),
@@ -1260,15 +1394,18 @@ dupes_rev <- canvassing_revised$respondent_id[duplicated(canvassing_revised$resp
 if (length(dupes_rev) > 0) {
   cli::cli_abort("Duplicated respondent ID{?s}: {.val {unique(dupes_rev)}}")
 }
-revised_checks <- check_against_log(canvassing_revised, deliveries, "Canvassing (revised form)")
+# c4 is left out: its repeated VAN IDs are not listed in order in the log
+revised_checks <- canvassing_revised |>
+  filter(form_version != "c4") |>
+  check_against_log(deliveries, "Canvassing (revised form)")
 ```
 
 ```{r}
 #| label: canvassing-revised-summary
 #| echo: false
 canvassing_revised |>
-  count(form_version, response_status, screener, wrote_text = !is.na(hard_text), name = "contacts") |>
-  tbl("Revised-form contacts by version, status, screener answer, and free text")
+  count(form_version, canvass_mode, response_status, screener, name = "contacts") |>
+  tbl("Revised-form contacts by version, mode, status, and screener answer")
 ```
 
 ```{r}
@@ -1291,7 +1428,7 @@ without reading the code.
 question_text <- c(
   col_map,
   col_map_canv[setdiff(names(col_map_canv), names(col_map))],
-  col_map_canv_revised[c("screener", "hard_text")]
+  col_map_canv_revised[c("screener", "hard_text", "change_text")]
 ) |>
   map_chr(\(x) x[1])
 all_multiselect <- c(multiselect_options, list(canvass_challenges = canvass_challenge_options))
@@ -1325,7 +1462,7 @@ dict_factors <- list(survey, canvassing, canvassing_revised) |>
 dictionary <- bind_rows(
   dict_options,
   dict_factors,
-  tibble(column = "hard_text", question = unname(question_text["hard_text"]),
+  tibble(column = c("hard_text", "change_text"), question = unname(question_text[c("hard_text", "change_text")]),
          option = "Free text, kept verbatim (revised canvassing form)")
 ) |>
   mutate(question = case_when(

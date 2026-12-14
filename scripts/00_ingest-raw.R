@@ -248,6 +248,23 @@ if (length(dup_names) > 0) {
 
 unlogged <- setdiff(box_files$key, log_rows$name)
 missing <- setdiff(log_rows$name, box_files$key)
+
+# Logged files the team knows are not on Box yet (Manu, 2026-12-11). Each is
+# named here by hand, so any other mismatch still stops the run. Remove an
+# entry once CAG sends the file.
+known_missing <- c(
+  "link broken",                 # f1 complete closed, Oct 9 (its open-text twin arrived)
+  "digi_meta_20261026-20261031"  # Meta ads export
+)
+still_missing <- intersect(missing, known_missing)
+if (length(still_missing) > 0) {
+  cli::cli_warn(c(
+    "{length(still_missing)} logged file{?s} not on Box yet, skipped by name:",
+    set_names(still_missing, rep("!", length(still_missing)))
+  ))
+  log_rows <- log_rows |> filter(!name %in% still_missing)
+  missing <- setdiff(missing, still_missing)
+}
 if (length(unlogged) > 0 || length(missing) > 0) {
   bullets <- c(
     set_names(str_c("On Box but not in the DATA LOG: ", unlogged), rep("x", length(unlogged))),
