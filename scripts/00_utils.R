@@ -235,17 +235,18 @@ read_clean <- function(name) {
   header <- names(readr::read_csv(path, n_max = 0, show_col_types = FALSE))
   text_cols <- header[
     header %in% c("respondent_id", "zip", "canvasser_zip", "delivery", "form_version", "response_status", "campaign_source") |
-      stringr::str_detect(header, "_other_text$|^hard_text$")
+      stringr::str_detect(header, "_other_text$|^hard_text$|^change_text$")
   ]
   data <- readr::read_csv(
     path,
     col_types = do.call(readr::cols, c(list(.default = readr::col_guess()),
                                        purrr::set_names(rep("c", length(text_cols)), text_cols))),
+    guess_max = Inf, # some columns are blank for thousands of rows
     show_col_types = FALSE
   )
   # a factor column has dictionary rows under its own name (no option suffix)
   factor_levels <- dictionary |>
-    dplyr::filter(column %in% names(data), !stringr::str_detect(column, "_other_text$|^hard_text$")) |>
+    dplyr::filter(column %in% names(data), !stringr::str_detect(column, "_other_text$|^hard_text$|^change_text$")) |>
     dplyr::filter(!purrr::map_lgl(column, \(x) is.logical(data[[x]]))) |>
     dplyr::summarise(levels = list(option), .by = column)
   for (i in seq_len(nrow(factor_levels))) {
@@ -291,7 +292,7 @@ pivot_selections <- function(data) {
     tidyr::pivot_longer(
       tidyselect::where(is.logical),
       names_to = c("question", "option"),
-      names_pattern = "^([^_]+)_(.*)$",
+      names_pattern = "^(canvass_challenges|[^_]+)_(.*)$", # the one question ID with an underscore
       values_to = "selected"
     )
 }

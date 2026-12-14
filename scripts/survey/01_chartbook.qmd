@@ -171,14 +171,17 @@ were handled.
 
 Responses received by tool. A "partial" response is one where the person
 stopped before the end; for the survey that usually means before the
-demographic questions.
+demographic questions. The walk and phone-bank files do not say whether a
+contact was complete.
 
 ```{r}
 #| label: counts
 bind_rows(
   "survey"                    = survey,
   "canvassing"                = canvassing,
-  "canvassing (revised form)" = canvassing_revised,
+  "canvassing (revised form)" = filter(canvassing_revised, form_version != "c4"),
+  "door-to-door walks (c4)"   = filter(canvassing_revised, form_version == "c4", canvass_mode == "Door-to-door"),
+  "phone banking (c4)"        = filter(canvassing_revised, form_version == "c4", canvass_mode == "Phone"),
   .id = "tool"
 ) |>
   summarise(
@@ -1006,36 +1009,63 @@ plot_rates(
 
 ### The revised form (August on)
 
-In August the coalition changed the canvassing form: the yes/no
-connection-to-care question and the challenge checklist were replaced by
-"Do you need care or is there someone in your life you help take care of?"
-and a free-text "What's been hard about that?" There are three versions of
-the revised form, with different questions; almost all responses so far come
-from the Daisy Chain event (`c2`), which asked only the two new questions.
-Because the questions differ, these contacts are kept apart from the funnel
-and challenge charts above.
+In August the coalition changed the canvassing form. The yes/no
+connection-to-care question was replaced by "Do you need care or is there
+someone in your life you help take care of?" The next question, "What's been
+hard about that?", was free text at first and is now a checklist of
+challenges. Because the questions differ, these contacts are kept apart from
+the charts above. There are four versions: `c1` to `c3` are small, and most of
+their contacts come from the Daisy Chain event (`c2`); `c4` covers
+door-to-door walks and phone banking and is much larger.
 
 ```{r}
 #| label: canvassing-revised
 canvassing_revised |>
-  count(form_version, response_status, name = "contacts") |>
-  rename("Form version" = form_version, "Status" = response_status) |>
-  tbl()
+  mutate(
+    canvass_mode = fct_na_value_to_level(canvass_mode, "Not recorded"),
+    screener = fct_na_value_to_level(screener, "Not answered")
+  ) |>
+  count(form_version, canvass_mode, screener) |>
+  pivot_wider(names_from = screener, values_from = n, values_fill = 0, names_sort = TRUE) |>
+  mutate(Contacts = rowSums(pick(where(is.numeric))), .after = canvass_mode) |>
+  rename("Form version" = form_version, "Mode" = canvass_mode) |>
+  tbl("Needs care or helps care for someone, by form version and mode")
 ```
 
 ```{r}
-#| label: canvassing-revised-screener
-canvassing_revised |>
-  mutate(screener = fct_na_value_to_level(screener, "Not answered")) |>
-  count(screener, wrote_text = !is.na(hard_text), name = "contacts") |>
-  rename("Needs care or helps care for someone" = screener,
-         "Wrote something for \"What's been hard\"" = wrote_text) |>
-  tbl()
+#| label: c4-shares
+#| include: false
+yes_share <- \(mode) canvassing_revised |>
+  filter(form_version == "c4", canvass_mode == mode, screener %in% c("Yes", "No")) |>
+  summarise(share = percent(mean(screener == "Yes"), accuracy = 1)) |>
+  pull(share)
+phone <- filter(canvassing_revised, form_version == "c4", canvass_mode == "Phone")
+top_day <- count(phone, day = as_date(submitted_at), sort = TRUE) |> slice(1)
 ```
 
-The `r sum(!is.na(canvassing_revised$hard_text))` free-text answers are
-respondents' own words and go to the text analysis with the open-ended
-survey questions.
+::: {.callout-important title="Read the phone-bank numbers with care"}
+Among people who answered yes or no, `r yes_share("Phone")` said yes by phone
+and `r yes_share("Door-to-door")` at the door. `r percent(top_day$n / nrow(phone), accuracy = 0.1)`
+of phone contacts carry the same date (`r format(top_day$day, "%B %e")`), and
+nearly all have no answers after the first question. We need to confirm with
+the coalition how "No" was recorded. Calls with no response have already been
+removed (see the Cleaning page).
+:::
+
+```{r}
+#| label: c4-challenges
+walk_challenges <- canvassing_revised |>
+  filter(form_version == "c4", canvass_mode == "Door-to-door") |>
+  selection_rates("canvass_challenges")
+plot_rates(
+  walk_challenges,
+  "Challenges mentioned during door-to-door walks",
+  str_glue("{format(unique(walk_challenges$n_shown), big.mark = ',')} contacts who answered the question; more than one allowed")
+)
+```
+
+The free-text answers go to the text analysis with the open-ended survey
+questions.
 
 ## Interviews
 

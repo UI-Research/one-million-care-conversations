@@ -55,6 +55,7 @@ q2b_other,"When you think about the care you, a family member, or friend might n
 q2b_other_text,"When you think about the care you, a family member, or friend might need 5 years from now, what challenges, if any, concern you most? (Choose all that apply)",Free text captured from other responses
 q3b_affordable_quality,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),"Affordable, high quality care for an aging adult, a child, someone with a disability, or myself"
 q3b_backup,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),Backup care for emergencies or unexpected needs
+q3b_everyday_support,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),Everyday support like meals and transportation
 q3b_extended_childcare,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),"Extended child care options such as before 9:00AM, after 5:00PM, or during the summer"
 q3b_financial,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),Financial support for care expenses
 q3b_navigation_help,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),"Help with finding, understanding, and accessing available care options"
@@ -75,6 +76,7 @@ q2c_other,"When you provided or received care what challenges, if any, did you e
 q2c_other_text,"When you provided or received care what challenges, if any, did you experience? (Choose all that apply)",Free text captured from other responses
 q3c_affordable_quality,What care support would have made a difference for you or people around you? (Choose all that apply),"Affordable, high quality care for an aging adult, a child, someone with a disability, or myself"
 q3c_backup,What care support would have made a difference for you or people around you? (Choose all that apply),Backup care for emergencies or unexpected needs
+q3c_everyday_support,What care support would have made a difference for you or people around you? (Choose all that apply),Everyday support like meals and transportation
 q3c_extended_childcare,What care support would have made a difference for you or people around you? (Choose all that apply),"Extended child care options such as before 9:00AM, after 5:00PM, or during the summer"
 q3c_financial,What care support would have made a difference for you or people around you? (Choose all that apply),Financial support for care expenses
 q3c_navigation_help,What care support would have made a difference for you or people around you? (Choose all that apply),"Help with finding, understanding, and accessing available care options"
@@ -106,6 +108,7 @@ q2d_other,"What care challenges, if any, do the people you know experience? (Cho
 q2d_other_text,"What care challenges, if any, do the people you know experience? (Choose all that apply.)",Free text captured from other responses
 q3d_affordable_quality,What care support would make a difference for the people you know? (Choose all that apply),"Affordable, high quality care for an aging adult, a child, someone with a disability, or myself"
 q3d_backup,What care support would make a difference for the people you know? (Choose all that apply),Backup care for emergencies or unexpected needs
+q3d_everyday_support,What care support would make a difference for the people you know? (Choose all that apply),Everyday support like meals and transportation
 q3d_extended_childcare,What care support would make a difference for the people you know? (Choose all that apply),"Extended child care options such as before 9:00AM, after 5:00PM, or during the summer"
 q3d_financial,What care support would make a difference for the people you know? (Choose all that apply),Financial support for care expenses
 q3d_navigation_help,What care support would make a difference for the people you know? (Choose all that apply),"Help with finding, understanding, and accessing available care options"
@@ -233,4 +236,7 @@ continue_full,We're talking with people across the country about their experienc
 continue_full,We're talking with people across the country about their experiences with care — what's working and what families need.  Can you take 5-minutes to share more?,No - not continuing
 screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",Yes
 screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",No
+screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",Unsure
+screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",Rather not say
 hard_text,2. What’s been hard about that?,"Free text, kept verbatim (revised canvassing form)"
+change_text,"3. What's one thing you would change about care–whether it's for your kids, aging family members, people with disabilities, yourself, or the people around you? (Optional)","Free text, kept verbatim (revised canvassing form)"

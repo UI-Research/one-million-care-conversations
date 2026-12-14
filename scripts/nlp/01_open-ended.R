@@ -21,7 +21,15 @@ source(here("scripts/00_utils.R"))
 
 raw_dir <- here("data/raw/Raw data backups")
 deliveries <- read_csv(here("data/raw/deliveries.csv"), show_col_types = FALSE)
-survey <- read_clean("survey") |> select(respondent_id, form_version, response_status, pathway)
+survey <- read_clean("survey") |> select(respondent_id, submitted_at, form_version, response_status, pathway)
+
+# Closed and open files are matched by ID. If an ID repeats (it has not so far in
+# the survey), the date is the tie-breaker: those IDs are matched by ID and day.
+repeated_ids <- unique(survey$respondent_id[duplicated(survey$respondent_id)])
+match_key <- \(id, submitted_at) if_else(id %in% repeated_ids, str_c(id, as_date(submitted_at), sep = "_"), id, missing = id)
+survey <- survey |>
+  mutate(match_id = match_key(respondent_id, submitted_at)) |>
+  select(-respondent_id, -submitted_at)
 canvassing_revised <- read_clean("canvassing_revised")
 
 read_text_export <- function(file) {
@@ -42,18 +50,22 @@ survey_open <- map(survey_files, \(f) {
   q5_cols <- which(str_detect(headers, "^How (did|do) these people or supports help"))
   q7_col  <- which(str_detect(headers, "^What could become possible"))
   id_col  <- which(headers == "Unique ID")
+  # the first f1 open file has no date column
+  day_col <- which(headers %in% c("Time", "Date submitted"))
+  day <- if (length(day_col) == 1) excel_datetime(x[[day_col]]) else as.POSIXct(NA)
   stopifnot(length(q5_cols) == 3, length(q7_col) == 1, length(id_col) == 1)
   # export order follows the questionnaire: q5a (current), q5c (past), q5d (observer)
   tibble(
     delivery = f,
     respondent_id = normalize_id(x[[id_col]]),
+    match_id = match_key(respondent_id, day),
     q5a = x[[q5_cols[1]]], q5c = x[[q5_cols[2]]], q5d = x[[q5_cols[3]]], q7 = x[[q7_col]]
   )
 }) |>
   list_rbind() |>
   pivot_longer(c(q5a, q5c, q5d, q7), names_to = "question", values_to = "text") |>
   filter(!is.na(text)) |>
-  left_join(survey, by = join_by(respondent_id)) |>
+  left_join(survey, by = join_by(match_id)) |>
   mutate(tool = "survey")
 
 # The f1 Aug 13-31 export also holds f4/f6 respondents (the same overlap the cleaning
@@ -63,8 +75,8 @@ survey_open <- map(survey_files, \(f) {
 n_before <- nrow(survey_open)
 survey_open <- survey_open |>
   mutate(delivery_matches_form = str_detect(delivery, fixed(str_c("_", form_version, "_")))) |>
-  arrange(respondent_id, question, desc(delivery_matches_form)) |>
-  distinct(respondent_id, question, .keep_all = TRUE) |>
+  arrange(match_id, question, desc(delivery_matches_form)) |>
+  distinct(match_id, question, .keep_all = TRUE) |>
   select(-delivery_matches_form)
 if (nrow(survey_open) < n_before)
   cli::cli_warn("{n_before - nrow(survey_open)} survey answer{?s} appeared in two deliveries; kept the form-specific copy")
@@ -143,7 +155,7 @@ open_ended <- bind_rows(survey_open, canvass_open, canvass_hard, poll) |>
   left_join(question_info, by = join_by(question)) |>
   mutate(
     pathway = as.character(pathway),
-    answer_id = str_c(tool, "_", question, "_", respondent_id)
+    answer_id = str_c(tool, "_", question, "_", coalesce(match_id, respondent_id))
   ) |>
   select(answer_id, tool, question, question_order, question_text, question_lead, text, respondent_id, pathway, form_version, response_status, delivery) |>
   arrange(question_order, respondent_id)

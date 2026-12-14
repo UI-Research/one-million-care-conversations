@@ -11,6 +11,7 @@ library(here)
 source(here("scripts/00_utils.R"))
 survey <- read_clean("survey")
 canvassing <- bind_rows(read_clean("canvassing"), read_clean("canvassing_revised"))
+by_phone_bank <- canvassing$form_version == "c4" & canvassing$canvass_mode %in% "Phone"
 through <- \(x) format(max(as_date(x$submitted_at)), "%B %e, %Y")
 ```
 
@@ -44,9 +45,10 @@ so far.
 :::
 
 **What the data cover so far**: `r format(nrow(survey), big.mark = ",")` survey
-responses submitted through `r through(survey)`, `r nrow(canvassing)`
-canvassing contacts through `r through(canvassing)`, and the interview
-transcripts delivered to date.
+responses submitted through `r through(survey)`,
+`r format(sum(!by_phone_bank), big.mark = ",")` canvassing contacts and
+`r format(sum(by_phone_bank), big.mark = ",")` phone-bank contacts through
+`r through(canvassing)`, and the interview transcripts delivered to date.
 
 ## What's here
 
