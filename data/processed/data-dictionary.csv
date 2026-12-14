@@ -55,6 +55,7 @@ q2b_other,"When you think about the care you, a family member, or friend might n
 q2b_other_text,"When you think about the care you, a family member, or friend might need 5 years from now, what challenges, if any, concern you most? (Choose all that apply)",Free text captured from other responses
 q3b_affordable_quality,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),"Affordable, high quality care for an aging adult, a child, someone with a disability, or myself"
 q3b_backup,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),Backup care for emergencies or unexpected needs
+q3b_everyday_support,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),Everyday support like meals and transportation
 q3b_extended_childcare,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),"Extended child care options such as before 9:00AM, after 5:00PM, or during the summer"
 q3b_financial,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),Financial support for care expenses
 q3b_navigation_help,What types of care support and services do you think will matter most for you or people you know? (Choose all that apply),"Help with finding, understanding, and accessing available care options"
@@ -75,6 +76,7 @@ q2c_other,"When you provided or received care what challenges, if any, did you e
 q2c_other_text,"When you provided or received care what challenges, if any, did you experience? (Choose all that apply)",Free text captured from other responses
 q3c_affordable_quality,What care support would have made a difference for you or people around you? (Choose all that apply),"Affordable, high quality care for an aging adult, a child, someone with a disability, or myself"
 q3c_backup,What care support would have made a difference for you or people around you? (Choose all that apply),Backup care for emergencies or unexpected needs
+q3c_everyday_support,What care support would have made a difference for you or people around you? (Choose all that apply),Everyday support like meals and transportation
 q3c_extended_childcare,What care support would have made a difference for you or people around you? (Choose all that apply),"Extended child care options such as before 9:00AM, after 5:00PM, or during the summer"
 q3c_financial,What care support would have made a difference for you or people around you? (Choose all that apply),Financial support for care expenses
 q3c_navigation_help,What care support would have made a difference for you or people around you? (Choose all that apply),"Help with finding, understanding, and accessing available care options"
@@ -106,6 +108,7 @@ q2d_other,"What care challenges, if any, do the people you know experience? (Cho
 q2d_other_text,"What care challenges, if any, do the people you know experience? (Choose all that apply.)",Free text captured from other responses
 q3d_affordable_quality,What care support would make a difference for the people you know? (Choose all that apply),"Affordable, high quality care for an aging adult, a child, someone with a disability, or myself"
 q3d_backup,What care support would make a difference for the people you know? (Choose all that apply),Backup care for emergencies or unexpected needs
+q3d_everyday_support,What care support would make a difference for the people you know? (Choose all that apply),Everyday support like meals and transportation
 q3d_extended_childcare,What care support would make a difference for the people you know? (Choose all that apply),"Extended child care options such as before 9:00AM, after 5:00PM, or during the summer"
 q3d_financial,What care support would make a difference for the people you know? (Choose all that apply),Financial support for care expenses
 q3d_navigation_help,What care support would make a difference for the people you know? (Choose all that apply),"Help with finding, understanding, and accessing available care options"
@@ -156,19 +159,19 @@ race_multiracial,What is your race or ethnicity? (Choose all that apply),Multira
 race_prefer_not_to_say,What is your race or ethnicity? (Choose all that apply),Prefer not to say
 race_other,What is your race or ethnicity? (Choose all that apply),Other (any response not in the structured options)
 race_other_text,What is your race or ethnicity? (Choose all that apply),Free text captured from other responses
-doorstep_cost,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Cost
-doorstep_time,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Time
-doorstep_location,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Location
-doorstep_right_fit,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Right fit
-doorstep_lack_support,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Lack of support
-doorstep_no_control,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",No control
-doorstep_worker_availability,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Worker availability
-doorstep_barriers_access,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Barriers to access
-doorstep_no_challenges,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",No challenges
-doorstep_availability,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Availability
-doorstep_figure_out,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Hard to figure out
-doorstep_other,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Other (any response not in the structured options)
-doorstep_other_text,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Free text captured from other responses
+canvass_challenges_cost,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Cost
+canvass_challenges_time,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Time
+canvass_challenges_location,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Location
+canvass_challenges_right_fit,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Right fit
+canvass_challenges_lack_support,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Lack of support
+canvass_challenges_no_control,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",No control
+canvass_challenges_worker_availability,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Worker availability
+canvass_challenges_barriers_access,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Barriers to access
+canvass_challenges_no_challenges,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",No challenges
+canvass_challenges_availability,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Availability
+canvass_challenges_figure_out,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Hard to figure out
+canvass_challenges_other,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Other (any response not in the structured options)
+canvass_challenges_other_text,"What challenges, if any, have you or others faced — or do you expect to face — when it comes to giving, finding, or getting care? (For canvasser: Check all that apply. If selecting 'No Challenges,' leave everything else unchecked.)",Free text captured from other responses
 hh_size,"How many people live in your household? (Include yourself and anyone you share income and living expenses with, including kids)","1, just myself"
 hh_size,"How many people live in your household? (Include yourself and anyone you share income and living expenses with, including kids)",2
 hh_size,"How many people live in your household? (Include yourself and anyone you share income and living expenses with, including kids)",3
@@ -207,6 +210,16 @@ political,How would you describe your political views?,Somewhat conservative
 political,How would you describe your political views?,Very conservative
 political,How would you describe your political views?,Don't know
 political,How would you describe your political views?,Prefer not to say
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races","Hispanic, Latino, or Latina (any race)"
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",White
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",Black or African American
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",Asian or Asian American
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",American Indian or Alaska Native
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",Native Hawaiian or Pacific Islander
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",Middle Eastern or North African
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",Two or more races
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",Other
+race_ethnicity,"Derived from the race boxes: Hispanic of any race; otherwise the single race, or two or more races",Prefer not to say
 pathway,Derived from q1 (priority: current > past > future > observer > none),current
 pathway,Derived from q1 (priority: current > past > future > observer > none),past
 pathway,Derived from q1 (priority: current > past > future > observer > none),future
@@ -221,3 +234,9 @@ care_connection,"Have you provided, received care yourself, expected to in the f
 care_connection,"Have you provided, received care yourself, expected to in the future or do you know someone who is? This could be giving or receiving care for an aging family member, a friend, a child, or someone with a disability no matter their age. It also includes you.",No
 continue_full,We're talking with people across the country about their experiences with care — what's working and what families need.  Can you take 5-minutes to share more?,Yes - continuing
 continue_full,We're talking with people across the country about their experiences with care — what's working and what families need.  Can you take 5-minutes to share more?,No - not continuing
+screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",Yes
+screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",No
+screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",Unsure
+screener,"1. Do you need care or is there someone in your life you help take care of – a kid, a parent, a grandparent, or anyone else?",Rather not say
+hard_text,2. What’s been hard about that?,"Free text, kept verbatim (revised canvassing form)"
+change_text,"3. What's one thing you would change about care–whether it's for your kids, aging family members, people with disabilities, yourself, or the people around you? (Optional)","Free text, kept verbatim (revised canvassing form)"
