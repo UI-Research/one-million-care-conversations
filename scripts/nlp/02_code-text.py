@@ -3,19 +3,18 @@ on Amazon Bedrock, recording every token so a run can be costed.
 
 Usage
 -----
-  python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5 --limit 5      # smoke test
-  python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5                # full run
-  python scripts/nlp/02_code-text.py --model global.anthropic.claude-opus-5-5         # legacy endpoint
-  python scripts/nlp/02_code-text.py --model anthropic.claude-fable-5-1 --tasks open_ended
-  python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5 --resume            # finish an interrupted run (same inputs only)
-  python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5 --tasks open_ended \
-      --codebook data/processed/codebook_v5.csv --answers ids.txt --tag irr-v5          # an older codebook on chosen answers
+  python scripts/nlp/02_code-text.py --model sonnet --limit 5        # smoke test
+  python scripts/nlp/02_code-text.py --model sonnet                  # full run
+  python scripts/nlp/02_code-text.py --model opus --tasks open_ended
+  python scripts/nlp/02_code-text.py --model sonnet --resume         # finish an interrupted run (same inputs only)
+  python scripts/nlp/02_code-text.py --model sonnet --tasks open_ended \
+      --codebook data/processed/codebook_v5.csv --answers ids.txt --tag irr-v5    # an older codebook on chosen answers
+  python scripts/nlp/02_code-text.py --model sonnet --tasks transcripts \
+      --files ind-lf_00000_othr_20260819 --tag irr-v7                # chosen transcripts
 
-Model IDs without a region prefix (`anthropic.claude-sonnet-5`) go to the Claude in
-Amazon Bedrock endpoint (`AnthropicBedrockMantle`). IDs with a `global.` or `us.`
-prefix are cross-region inference profiles and go through the legacy InvokeModel client
-(`AnthropicBedrock`); the request body is the same. Region comes from AWS_REGION /
-AWS_DEFAULT_REGION, credentials from the usual AWS chain. Nothing is hard-coded.
+Every call goes through an inference profile tagged with the project code, so the cost
+is charged to 1MCC (see 00_create-bedrock-profiles.py); there is no untagged route.
+Credentials come from the usual AWS chain.
 
 Inputs (all under data/, gitignored)
   data/processed/codebook.csv                 from 00_ingest-codebook.R (newest version;
@@ -50,13 +49,17 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
+from importlib import import_module
 from pathlib import Path
 from typing import Literal
 
 import anthropic
+import boto3
 import pandas as pd
-from anthropic import AnthropicBedrock, AnthropicBedrockMantle
+from anthropic import AnthropicBedrock
 from pydantic import BaseModel, ValidationError
+
+profiles = import_module("00_create-bedrock-profiles")
 
 ROOT = Path(__file__).resolve().parents[2]
 PROMPTS = ROOT / "scripts" / "nlp" / "prompts"
@@ -125,7 +128,7 @@ class CodeItem(BaseModel):
     code: str
     excerpt: str
     rationale: str
-    confidence: Literal["high", "medium", "low"]
+    confidence: Literal["high", "medium", "low"] | None = None    # Opus sometimes leaves it out
 
 
 class CodedPassage(BaseModel):
@@ -182,19 +185,43 @@ LABEL = re.compile(
     r"(?:\s*\([^)]{0,80}\))?\s*:\s*(?P<rest>.*)$",
     re.IGNORECASE,
 )
+# the notes-style file also writes "-   [PARTICIPANT 1] – text" and "-   [PARTICIPANT 1]. text"
+DASH_LABEL = re.compile(r"^-\s+\[(?P<spk>participant[A-Za-z0-9 /]{0,20})\]\s*[–.-]\s*(?P<rest>.*)$", re.IGNORECASE)
 NUMBERED = re.compile(r"^\d{1,2}\.\s+")                 # facilitator questions / roster in the notes-style file
 TIMESTAMP = re.compile(r"\[\d{1,2}:\d{2}:\d{2}\]\s*")
 NOT_PARTICIPANT = re.compile(r"^(facilitator|interviewer|translator|moderator|question)", re.IGNORECASE)
 
 
+QUESTION_MIN = 40       # a facilitator turn this long opens a new section; shorter ones are "Mm-hmm"
+SECTION_MAX = 2500      # characters of answer before a long section is split, between turns
+
+
+def answer_sections(turns: list[dict]) -> list[dict]:
+    """One-on-one interviews: each question with the participant's whole answer to it."""
+    sections = [{"question": "", "turns": []}]
+    for t in turns:
+        text = " ".join(t["text"]).strip()
+        if NOT_PARTICIPANT.match(t["speaker"]):
+            if len(text) >= QUESTION_MIN:
+                sections.append({"question": text, "turns": []})
+        else:
+            if sum(map(len, sections[-1]["turns"])) + len(text) > SECTION_MAX and sections[-1]["turns"]:
+                sections.append({"question": sections[-1]["question"], "turns": []})
+            sections[-1]["speaker"] = t["speaker"]
+            sections[-1]["turns"].append(text)
+    return [s for s in sections if sum(map(len, s["turns"])) >= 40]
+
+
 def segment_transcript(path: Path) -> tuple[str, pd.DataFrame]:
-    """One row per participant turn; the whole letter is one row. Returns (full_text, turns)."""
+    """One row per unit to code: a participant turn in a group conversation, the whole
+    answer to one question in a one-on-one interview, or a whole letter. The `turns`
+    column lists the turns inside the unit. Returns (full_text, units)."""
     stem = path.stem.strip()
     lines = docx_to_lines(path)
     full_text = "\n".join(TIMESTAMP.sub("", ln) for ln in lines)
     turns: list[dict] = []
     for ln in lines:
-        m = LABEL.match(ln)
+        m = LABEL.match(ln) or DASH_LABEL.match(ln)
         if m:
             turns.append({"speaker": m.group("spk").strip(), "text": [TIMESTAMP.sub("", m.group("rest"))]})
         elif NUMBERED.match(ln):
@@ -203,9 +230,13 @@ def segment_transcript(path: Path) -> tuple[str, pd.DataFrame]:
             turns[-1]["text"].append(TIMESTAMP.sub("", ln))
     n_labelled = sum(1 for t in turns if t["speaker"] != "question")
     if n_labelled < 5:                                      # a written letter: no turns, one segment
-        df = pd.DataFrame([{"file": stem, "speaker": "letter", "text": full_text}])
+        df = pd.DataFrame([{"file": stem, "speaker": "letter", "question": "", "text": full_text, "turns": [full_text]}])
+    elif len({t["speaker"].upper() for t in turns if not NOT_PARTICIPANT.match(t["speaker"])}) == 1:
+        df = pd.DataFrame([{"file": stem, "speaker": s["speaker"], "question": s["question"], "text": "\n".join(s["turns"]),
+                            "turns": s["turns"]} for s in answer_sections(turns)])
     else:
-        df = pd.DataFrame([{"file": stem, "speaker": t["speaker"], "text": " ".join(t["text"]).strip()} for t in turns])
+        df = pd.DataFrame([{"file": stem, "speaker": t["speaker"], "question": "", "text": " ".join(t["text"]).strip()} for t in turns])
+        df["turns"] = [[x] for x in df["text"]]
         df = df[~df["speaker"].str.match(NOT_PARTICIPANT) & (df["text"].str.len() >= 40)].reset_index(drop=True)
     df.insert(0, "segment_id", [f"{stem}_{i + 1:03d}" for i in range(len(df))])
     return full_text, df
@@ -213,14 +244,18 @@ def segment_transcript(path: Path) -> tuple[str, pd.DataFrame]:
 
 # ---- client ----------------------------------------------------------------------------
 
+MODELS = {"sonnet": "Sonnet_5", "opus": "Opus_5_5"}       # --model -> profile short name
+REGIONAL_RATE = 1.1                                       # `us.` profiles bill 10% over list
+
+
 def make_client(model: str):
-    """Mantle endpoint for bare `anthropic.` IDs; legacy InvokeModel for inference profiles."""
-    region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
-    if not region:
-        sys.exit("Set AWS_REGION (or AWS_DEFAULT_REGION).")
-    if model.startswith(("global.", "us.", "eu.", "apac.", "jp.")):
-        return AnthropicBedrock(aws_region=region, max_retries=5), "bedrock-invokemodel", region
-    return AnthropicBedrockMantle(aws_region=region, max_retries=5), "bedrock-mantle", region
+    """Client, underlying model ID, and the ARN of this project's tagged profile for it."""
+    short = MODELS[model]
+    name = profiles.profile_name(short)
+    arn = profiles.tagged_profiles(boto3.client("bedrock", region_name=profiles.REGION)).get(name)
+    if arn is None:
+        sys.exit(f"No inference profile {name}; run scripts/nlp/00_create-bedrock-profiles.py")
+    return AnthropicBedrock(aws_region=profiles.REGION, max_retries=5), profiles.MODELS[short], arn
 
 
 def price_key(model: str) -> str | None:
@@ -236,11 +271,11 @@ class Coder:
         self.cb = cb
         self.codes = set(cb["code"])
         self.norm_codes = {re.sub(r"[^A-Z0-9]", "", c.upper()): c for c in self.codes}
-        self.client, self.endpoint, self.region = make_client(args.model)
+        self.client, self.model, self.profile_arn = make_client(args.model)
         self.rules = RULES_FILE.read_text()
         self.codebook_md = codebook_md
         self.usage_rows: list[dict] = []
-        self.run_id = f"{date.today():%Y%m%d}_{re.sub(r'[^a-z0-9]+', '-', args.model.split('anthropic.')[-1])}_{args.effort}"
+        self.run_id = f"{date.today():%Y%m%d}_{re.sub(r'[^a-z0-9]+', '-', self.model.split('anthropic.')[-1])}_{args.effort}"
         if args.tag:
             self.run_id += f"_{args.tag}"
         self.out = OUT_ROOT / self.run_id
@@ -268,7 +303,7 @@ class Coder:
 
     def call(self, call_id: str, task: str, system: list[dict], content: list[dict], tool: dict) -> dict | None:
         t0 = time.time()
-        row = {"call_id": call_id, "task": task, "model": self.args.model, "effort": self.args.effort}
+        row = {"call_id": call_id, "task": task, "model": self.model, "effort": self.args.effort}
         raw_path = self.out / "raw" / f"{call_id}.json"
         if self.args.resume and raw_path.exists():          # reuse a saved response instead of paying again
             resp = anthropic.types.Message.model_validate_json(raw_path.read_text())
@@ -278,7 +313,7 @@ class Coder:
         try:
             if resp is None:
                 resp = self.client.messages.create(
-                    model=self.args.model,
+                    model=self.profile_arn,
                     max_tokens=self.args.max_tokens,
                     thinking={"type": "adaptive"},
                     output_config={"effort": self.args.effort},
@@ -328,21 +363,27 @@ class Coder:
             rows.append({**ids, "code": code, "excerpt": c.excerpt, "rationale": c.rationale, "confidence": c.confidence,
                          "domain": cb_row["domain"] if known else None, "parent_code": cb_row["parent"] if known else None,
                          "in_codebook": known, "possible_new_code": possible_new_code,
-                         "model": self.args.model, "effort": self.args.effort, "run_date": date.today().isoformat()})
+                         "model": self.model, "effort": self.args.effort, "run_date": date.today().isoformat()})
         return rows
 
     # ---- task 1: transcripts ------------------------------------------------------------
 
     def code_transcripts(self, limit: int | None) -> pd.DataFrame:
         files = sorted(TRANSCRIPTS.glob("*.docx"))
+        if self.args.files:
+            wanted = self.args.files.split(",")
+            files = [f for f in files if any(w in f.name for w in wanted)]
+            if len(files) != len(wanted):
+                sys.exit(f"--files matches {len(files)} transcripts, expected {len(wanted)}")
         texts, seg_frames = {}, []
         for f in files:
             text, segs = segment_transcript(f)
             texts[segs["file"].iloc[0]] = text
             seg_frames.append(segs)
         segments = pd.concat(seg_frames, ignore_index=True)
-        OUT_ROOT.mkdir(parents=True, exist_ok=True)
-        segments.to_csv(OUT_ROOT / "segments.csv", index=False)
+        # the dashboard reads the shared table; a run on chosen files keeps its own
+        segments.drop(columns="turns").to_csv((self.out if self.args.files else OUT_ROOT) / "segments.csv", index=False)
+        segments[["segment_id", "file", "turns"]].explode("turns").to_csv(self.out / "turns.csv", index=False)
         todo = segments.head(limit) if limit else segments
         print(f"transcripts: {len(files)} files, {len(segments)} participant segments, coding {len(todo)}")
 
@@ -353,7 +394,8 @@ class Coder:
         def one(seg) -> list[dict]:
             content = [
                 {"type": "text", "text": "## Full transcript (context only)\n\n" + texts[seg.file], "cache_control": {"type": "ephemeral"}},
-                {"type": "text", "text": template.format(segment_id=seg.segment_id, speaker=seg.speaker, text=seg.text)},
+                {"type": "text", "text": template.format(segment_id=seg.segment_id, speaker=seg.speaker, text=seg.text,
+                                                         question=f"question asked: {seg.question}\n" if seg.question else "")},
             ]
             raw = self.call(seg.segment_id, "transcript", system, content, SUBMIT_TOOL)
             if raw is None:
@@ -379,7 +421,19 @@ class Coder:
         with ThreadPoolExecutor(self.args.workers) as pool:
             for r in pool.map(one, rest.itertuples()):
                 rows += r
-        return pd.DataFrame(rows)
+        return self.once_per_person(pd.DataFrame(rows))
+
+    def once_per_person(self, coded: pd.DataFrame) -> pd.DataFrame:
+        """Who the person is (Participant Characteristics, CARE_RELATIONSHIP) counts once per
+        participant. Units are coded one at a time, so the prompt rule cannot see the repeats:
+        keep the first mention here. raw/*.json still has every code."""
+        if coded.empty:
+            return coded
+        coded = coded.sort_values("segment_id", kind="stable")
+        person = (coded["domain"] == "Participant Characteristics") | (coded["code"] == "CARE_RELATIONSHIP")
+        repeat = person & coded.duplicated(["file", "speaker", "code"])
+        print(f"  dropped {int(repeat.sum())} repeated codes about who the person is")
+        return coded[~repeat]
 
     # ---- task 2: open-ended answers ----------------------------------------------------
 
@@ -429,7 +483,7 @@ class Coder:
                 if not got.codes:
                     rows.append({**ids, "code": None, "excerpt": None, "rationale": None, "confidence": None, "domain": None,
                                  "parent_code": None, "in_codebook": None, "possible_new_code": got.possible_new_code,
-                                 "model": self.args.model, "effort": self.args.effort, "run_date": date.today().isoformat()})
+                                 "model": self.model, "effort": self.args.effort, "run_date": date.today().isoformat()})
             return rows, missing
 
         rows: list[dict] = []
@@ -456,10 +510,10 @@ class Coder:
     # ---- bookkeeping ---------------------------------------------------------------------
 
     def cost(self, usage: pd.DataFrame) -> dict | None:
-        key = price_key(self.args.model)
+        key = price_key(self.model)
         if key is None or usage.empty:
             return None
-        p = PRICES[key]
+        p = {k: round(v * REGIONAL_RATE, 4) for k, v in PRICES[key].items()}
         ok = usage[usage["status"].isin(["tool_use", "end_turn", "max_tokens", "refusal"])]
         tot = {c: int(ok[c].fillna(0).sum()) for c in ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]}
         tot["thinking_tokens"] = int(ok["thinking_tokens"].fillna(0).sum()) if "thinking_tokens" in ok else None
@@ -479,9 +533,9 @@ class Coder:
             df.to_csv(self.out / f"coded_{task}.csv", index=False)
         manifest = {
             "run_id": self.run_id, "started": started, "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "model": self.args.model, "endpoint": self.endpoint, "region": self.region,
+            "model": self.model, "endpoint": "bedrock-invokemodel", "inference_profile": self.profile_arn, "project_code": profiles.PROJECT_CODE, "region": profiles.REGION,
             "thinking": "adaptive", "effort": self.args.effort, "max_tokens": self.args.max_tokens,
-            "batch_size_open_ended": self.args.batch_size, "limit": self.args.limit, "tasks": self.args.tasks, "answers": self.args.answers,
+            "batch_size_open_ended": self.args.batch_size, "limit": self.args.limit, "tasks": self.args.tasks, "answers": self.args.answers, "files": self.args.files,
             "sdk": f"anthropic {anthropic.__version__}", "python": platform.python_version(),
             "prompt_sha1": {"coding_prompt.md": sha1(self.rules),
                             **{p.name: sha1(p.read_text()) for p in sorted(PROMPTS.glob("*.md")) if p.name != "README.md"},
@@ -493,13 +547,13 @@ class Coder:
             "cost_estimate": self.cost(usage),
         }
         (self.out / "manifest.json").write_text(json.dumps(manifest, indent=2))
-        print(json.dumps({k: manifest[k] for k in ["run_id", "endpoint", "n_coded_rows", "cost_estimate"]}, indent=1))
+        print(json.dumps({k: manifest[k] for k in ["run_id", "project_code", "n_coded_rows", "cost_estimate"]}, indent=1))
         print("wrote", self.out)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", required=True, help="Bedrock model ID, e.g. anthropic.claude-sonnet-5 or global.anthropic.claude-opus-5-5")
+    ap.add_argument("--model", required=True, choices=list(MODELS))
     ap.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     ap.add_argument("--max-tokens", type=int, default=16000)
     ap.add_argument("--tasks", default="transcripts,open_ended", help="comma-separated subset of transcripts,open_ended")
@@ -509,13 +563,14 @@ def main():
     ap.add_argument("--resume", action="store_true", help="reuse saved raw/*.json responses from an earlier run with the same run_id")
     ap.add_argument("--codebook", type=Path, default=CODEBOOK, help="codebook CSV from 00_ingest-codebook.R (default: the newest version)")
     ap.add_argument("--answers", default=None, help="file of open-ended answer IDs, one per line: code only these")
+    ap.add_argument("--files", default=None, help="comma-separated text in the transcript file names: code only these transcripts")
     ap.add_argument("--tag", default=None, help="suffix for the run ID, e.g. irr-v5")
     args = ap.parse_args()
 
     cb, codebook_md = read_codebook(args.codebook)
     coder = Coder(args, cb, codebook_md)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    print(f"run {coder.run_id}: {args.model} via {coder.endpoint} ({coder.region}), effort {args.effort}, codebook v{cb['version'].iloc[0]} ({len(cb)} codes)")
+    print(f"run {coder.run_id}: {coder.model} charged to {profiles.PROJECT_CODE}, effort {args.effort}, codebook v{cb['version'].iloc[0]} ({len(cb)} codes)")
     coded = {}
     tasks = args.tasks.split(",")
     try:

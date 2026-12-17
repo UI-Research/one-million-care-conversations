@@ -47,11 +47,16 @@ itself justify a code.
    PAID_CARE_WORKER.
 8. Boundary rule for the future-facing domains:
    - Challenges = the person describes a hardship they experience or experienced.
-   - Desired Supports (NEED_ codes) = the person says what they want or would have
+   - Needs and Desired Supports (NEED_ codes) = the person says what they want or would have
      wanted.
    - Solutions = the person proposes a mechanism, program, or policy change.
    - Ideal System = the person describes what care should look like as a whole.
-   The same sentence can meet two of these when it does both things explicitly.
+   Use the question the person was answering to choose among these domains. An answer
+   about what is hard is a Challenge; an answer to "what would you change?" or "what
+   support would you want?" is a NEED_ code, or a Solution when it proposes a
+   mechanism, even if it names something that is missing today; an answer about what
+   care should look like is Ideal System. Add a code from a second domain only when the
+   passage also states that second thing explicitly.
 9. Challenges codes describe hardships of the CAREGIVER or CARE RECIPIENT caused by the
    care situation or the care system. Do not stretch them:
    - CHALLENGE_LOSS_OF_CONTROL requires an explicit statement of having no choice or
