@@ -32,6 +32,16 @@ canvassing         <- read_clean("canvassing")
 canvassing_revised <- read_clean("canvassing_revised")
 dictionary <- read_csv(here("data/processed/data-dictionary.csv"), show_col_types = FALSE)
 
+# both versions of the canvassing form, phone banking included (the coalition's
+# preference, December 2026); `phone_bank` keeps those calls flagged
+canvassing_all <- bind_rows(
+  canvassing |>
+    transmute(submitted_at, canvasser_zip, phone_bank = FALSE, answer = as.character(care_connection)),
+  canvassing_revised |>
+    transmute(submitted_at, canvasser_zip, phone_bank = form_version == "c4" & canvass_mode %in% "Phone",
+              answer = as.character(screener))
+)
+
 data_through <- max(as_date(survey$submitted_at), as_date(canvassing$submitted_at),
                     as_date(canvassing_revised$submitted_at))
 
@@ -154,9 +164,8 @@ are preliminary and not for publication or dissemination.
 
 Three things to keep in mind while reading:
 
-- The three tools (the digital survey, canvassing, and interviews) are shown
-  separately throughout and never added together. They reach different people
-  in different ways.
+- The digital survey and canvassing are shown separately throughout and never
+  added together. They reach different people in different ways.
 - These are the people who chose to respond. The numbers shown here describe
   respondents and are not nationally representative.
 - Survey counts include people who stopped partway through. Each chart says
@@ -194,14 +203,17 @@ bind_rows(
 ```
 
 Responses by week. The survey's peaks line up with the coalition's outreach
-pushes (the May 29 launch and the July 21 Virtual Day of Action).
+pushes (the May 29 launch and the July 21 Virtual Day of Action). The tall
+canvassing bar in October is the phone bank: nearly all its
+`r format(sum(canvassing_all$phone_bank), big.mark = ",")` calls are dated
+October 6.
 
 ```{r}
 #| label: weekly
 #| fig-height: 5
 bind_rows(
   survey     = select(survey, submitted_at),
-  canvassing = select(canvassing, submitted_at),
+  canvassing = select(canvassing_all, submitted_at),
   .id = "tool"
 ) |>
   count(tool, week = floor_date(as_date(submitted_at), "week")) |>
@@ -219,9 +231,11 @@ The survey asks for a ZIP code at the start of the demographic section, so
 we have one for `r sum(!is.na(survey$zip))` of the `r nrow(survey)` survey
 respondents (the rest stopped before that point). Canvassing records the
 canvasser's ZIP, not the respondent's, so it tells us where conversations
-happened. Interviews are placed by the ZIP in each transcript's header; a
-group session carries one ZIP for everyone in the room, and one transcript
-has no ZIP at all.
+happened. The canvassing counts cover both versions of the form and include
+phone banking, where the files do not say whose ZIP is recorded.
+`r format(sum(is.na(canvassing_all$canvasser_zip)), big.mark = ",")` of the
+`r format(nrow(canvassing_all), big.mark = ",")` canvassing contacts have no ZIP
+and are not in the tables below; most of them are phone-bank calls.
 
 ```{r}
 #| label: states
@@ -246,23 +260,9 @@ survey_state <- survey |>
   mutate(zip = str_sub(zip, 1, 5)) |>
   left_join(zip_lookup, by = "zip")
 
-canvassing_state <- canvassing |>
+canvassing_state <- canvassing_all |>
   filter(!is.na(canvasser_zip)) |>
   left_join(zip_state, by = c("canvasser_zip" = "zip"))
-
-# ZIP from each transcript's header (verified 2026-09-17), entered by hand
-# until the coalition provides an interview metadata sheet
-interviews <- tribble(
-  ~transcript,                          ~format,                    ~zip,
-  "nopii_grp-sf_00000_othr_20260801",   "group, short form",        "60174",
-  "nopii_grp-lf_00000_othr_20260811",   "group, long form",         "49712",
-  "nopii_idv-lf_00000_othr_20260818",   "individual, long form",    "60302",
-  "nopii_ind-lf_00000_othr_20260819",   "individual, long form",    "48840",
-  "nopii_idv-sf_00000_othr_20260821",   "individual, short form",   NA
-)
-interview_state <- interviews |>
-  filter(!is.na(zip)) |>
-  left_join(zip_state, by = "zip")
 
 states <- tibble(
   state = c(state.abb, "DC"),
@@ -293,15 +293,14 @@ failing_grades <- c("F", "D-", "D", "D+")
 
 state_counts <- list(
   survey = survey_state,
-  canvassing = canvassing_state,
-  interviews = interview_state
+  canvassing = canvassing_state
 ) |>
   imap(\(data, tool) count(filter(data, !is.na(state)), state, name = tool)) |>
   reduce(full_join, by = "state") |>
   full_join(states, by = "state") |>
   mutate(
     state_name = coalesce(state_name, state),
-    across(c(survey, canvassing, interviews), \(x) replace_na(x, 0L))
+    across(c(survey, canvassing), \(x) replace_na(x, 0L))
   ) |>
   left_join(care_grades, by = "state_name") |>
   left_join(select(state_adults, state_name, share_us_adults), by = "state_name") |>
@@ -328,7 +327,7 @@ state_counts |>
   transmute(
     State = state_name, Grade = care_policy_grade,
     Survey = survey, `Share of survey` = share_survey, `Share of US adults` = share_us_adults,
-    Canvassing = canvassing, Interviews = interviews
+    Canvassing = canvassing
   ) |>
   reactable(
     defaultSorted = list(Survey = "desc"),
@@ -384,7 +383,7 @@ summarise_states <- function(data, by) {
     summarise(
       States = n(), Survey = sum(survey),
       `Share of survey` = sum(share_survey), `Share of US adults` = sum(share_us_adults),
-      Canvassing = sum(canvassing), Interviews = sum(interviews),
+      Canvassing = sum(canvassing),
       .by = {{ by }}
     ) |>
     mutate(across(starts_with("Share"), \(x) percent(x, accuracy = 1)))
@@ -496,7 +495,7 @@ demographics <- survey |>
   filter(if_any(c(zip, hh_size, hh_income, age, disability, political), \(x) !is.na(x)))
 ```
 
-Only the survey asks demographic questions; canvassing and interviews do not.
+Only the survey asks demographic questions; canvassing does not.
 The tables in this section cover the `r nrow(demographics)` survey
 respondents who reached the demographic section. Shares are among people who
 answered each question, and "Prefer not to say" is counted as an answer.
@@ -787,6 +786,9 @@ to one of five pathways. This decides which questions each person sees, so it
 shapes everything below. Current caregivers and care recipients are by far
 the largest group.
 
+The canvassing columns cover only the original form (June to August). Almost
+nobody on the current canvassing form was asked the question behind these groups.
+
 ```{r}
 #| label: pathways
 bind_rows(survey = survey, canvassing = canvassing, .id = "tool") |>
@@ -966,70 +968,102 @@ survey |>
 
 ## Canvassing
 
-Canvassing is a conversation, so it is a funnel: not everyone approached
-answers, and not everyone who answers has a connection to care. Each stage
-is a different base for any analysis.
+Canvassers ask whether the person has a connection to care. This chart counts
+everyone who answered yes or no, and how many of them said yes. It combines
+the two versions of the question. The one used until August also counted
+people who know someone giving or receiving care, or who expect to need it;
+the current one asks, "Do you need care or is there someone in your life you
+help take care of?" Nearly all the answers are to the current question.
+Phone-bank calls are included.
 
 ```{r}
 #| label: funnel
-funnel <- tibble(
-  stage = c(
-    "Approached",
-    "Answered and engaged",
-    "Reports a connection to care"
-  ),
-  n = c(
-    nrow(canvassing),
-    sum(canvassing$responded == "Yes - continue with questions", na.rm = TRUE),
-    sum(canvassing$care_connection == "Yes", na.rm = TRUE)
-  )
-) |>
-  mutate(stage = fct_rev(fct_inorder(stage)))
+#| fig-height: 3
+care_answers <- filter(canvassing_all, answer %in% c("Yes", "No"))
+yes_rate <- \(data) percent(mean(data$answer == "Yes"), accuracy = 1)
 
-ggplot(funnel, aes(n, stage)) +
+tibble(
+  stage = fct_rev(fct_inorder(c("Answered yes or no", "Has a connection to care"))),
+  n = c(nrow(care_answers), sum(care_answers$answer == "Yes"))
+) |>
+  ggplot(aes(n, stage)) +
   geom_col() +
-  geom_text(aes(label = n), hjust = -0.5, size = 3) +
-  scale_x_continuous(expand = expansion(mult = c(0, .1))) +
-  labs(title = "Canvassing funnel", x = "Contacts", y = NULL)
+  geom_text(aes(label = format(n, big.mark = ",")), hjust = -0.2, size = 3) +
+  scale_x_continuous(labels = label_comma(), expand = expansion(mult = c(0, .12))) +
+  labs(
+    title = "Canvassing contacts and their connection to care",
+    subtitle = str_glue("{format(min(as_date(care_answers$submitted_at)), '%B %e')} to {format(max(as_date(care_answers$submitted_at)), '%B %e, %Y')}, including phone banking") |> str_squish(),
+    x = "Contacts", y = NULL
+  )
 ```
 
-During the conversation, the canvasser records challenges from a short list before the
-full questions begin. This covers everyone who engaged, not just those who
-went on to the full questions.
+In all, `r yes_rate(care_answers)` said yes. That share mostly reflects the phone
+bank, which makes up `r percent(mean(care_answers$phone_bank), accuracy = 1)` of these
+answers: `r yes_rate(filter(care_answers, phone_bank))` said yes by phone, compared
+with `r yes_rate(filter(care_answers, !phone_bank))` in the rest of the canvassing.
+
+Canvassers also record the challenges people mention, from a short list. This
+chart combines both forms, which use the same list. The original form asked
+about challenges people had faced or expected to face; the current one asks,
+"What's been hard about that?" Phone-bank calls are included, but few of them
+have an answer here. The free-text answers the new form collected before it
+became a checklist are left out.
 
 ```{r}
 #| label: canvass-challenges
-canvass_challenges <- selection_rates(canvassing, "canvass_challenges")
+#| fig-height: 5
+canvass_challenges <- bind_rows(canvassing, canvassing_revised) |>
+  select(starts_with("canvass_challenges_")) |>
+  selection_rates("canvass_challenges")
 plot_rates(
   canvass_challenges,
   "Challenges mentioned during canvassing",
-  str_glue("Canvassing, {unique(canvass_challenges$n_shown)} engaged contacts")
+  str_glue("{format(unique(canvass_challenges$n_shown), big.mark = ',')} conversations with an answer; more than one allowed")
 )
 ```
 
-### The revised form (August on)
+### Canvassing by form {#the-revised-form-august-on}
 
 In August the coalition changed the canvassing form. The yes/no
 connection-to-care question was replaced by "Do you need care or is there
 someone in your life you help take care of?" The next question, "What's been
 hard about that?", was free text at first and is now a checklist of
-challenges. Because the questions differ, these contacts are kept apart from
-the charts above. There are four versions: `c1` to `c3` are small, and most of
-their contacts come from the Daisy Chain event (`c2`); `c4` covers
+challenges. The revised form has four versions: `c1` to `c3` are small, and
+most of their contacts come from the Daisy Chain event (`c2`); `c4` covers
 door-to-door walks and phone banking and is much larger.
+
+The table covers both forms. The original form asked the question more
+broadly, and also counted people who know someone giving or receiving care.
+Phone-bank calls have their own row. The contacts add up to
+`r format(nrow(canvassing_all), big.mark = ",")`, the same total as in "How many
+responses" above.
 
 ```{r}
 #| label: canvassing-revised
-canvassing_revised |>
+bind_rows(
+  canvassing |>
+    transmute(form_version = "Original", canvass_mode = "All", screener = as.character(care_connection)),
+  canvassing_revised |>
+    transmute(
+      form_version,
+      canvass_mode = case_when(
+        is.na(canvass_mode) ~ "Not recorded",
+        form_version == "c4" & canvass_mode == "Phone" ~ "Phone bank",
+        TRUE ~ as.character(canvass_mode)
+      ),
+      screener = as.character(screener)
+    )
+) |>
   mutate(
-    canvass_mode = fct_na_value_to_level(canvass_mode, "Not recorded"),
-    screener = fct_na_value_to_level(screener, "Not answered")
+    form_version = fct_relevel(form_version, "Original"),
+    screener = factor(coalesce(screener, "Not answered"),
+                      levels = c("Yes", "No", "Unsure", "Rather not say", "Not answered"))
   ) |>
   count(form_version, canvass_mode, screener) |>
   pivot_wider(names_from = screener, values_from = n, values_fill = 0, names_sort = TRUE) |>
   mutate(Contacts = rowSums(pick(where(is.numeric))), .after = canvass_mode) |>
   rename("Form version" = form_version, "Mode" = canvass_mode) |>
-  tbl("Needs care or helps care for someone, by form version and mode")
+  tbl("Connection to care, by form version and mode")
 ```
 
 ```{r}
@@ -1039,52 +1073,21 @@ yes_share <- \(mode) canvassing_revised |>
   filter(form_version == "c4", canvass_mode == mode, screener %in% c("Yes", "No")) |>
   summarise(share = percent(mean(screener == "Yes"), accuracy = 1)) |>
   pull(share)
-phone <- filter(canvassing_revised, form_version == "c4", canvass_mode == "Phone")
-top_day <- count(phone, day = as_date(submitted_at), sort = TRUE) |> slice(1)
 ```
 
 ::: {.callout-important title="Read the phone-bank numbers with care"}
 Among people who answered yes or no, `r yes_share("Phone")` said yes by phone
-and `r yes_share("Door-to-door")` at the door. `r percent(top_day$n / nrow(phone), accuracy = 0.1)`
-of phone contacts carry the same date (`r format(top_day$day, "%B %e")`), and
-nearly all have no answers after the first question. We need to confirm with
-the coalition how "No" was recorded. Calls with no response have already been
+and `r yes_share("Door-to-door")` at the door. Nearly all phone contacts have no
+answers after the first question. Calls with no response have already been
 removed (see the Cleaning page).
 :::
-
-```{r}
-#| label: c4-challenges
-walk_challenges <- canvassing_revised |>
-  filter(form_version == "c4", canvass_mode == "Door-to-door") |>
-  selection_rates("canvass_challenges")
-plot_rates(
-  walk_challenges,
-  "Challenges mentioned during door-to-door walks",
-  str_glue("{format(unique(walk_challenges$n_shown), big.mark = ',')} contacts who answered the question; more than one allowed")
-)
-```
 
 The free-text answers go to the text analysis with the open-ended survey
 questions.
 
-## Interviews
-
-Five interview transcripts have been delivered: two group sessions and three
-individual interviews, in Illinois and Michigan (one transcript carries no
-ZIP code). Interview content is being coded against the project codebook and
-reported in the coding dashboard.
-
-```{r}
-#| label: interviews
-interviews |>
-  left_join(zip_state, by = "zip") |>
-  left_join(states, by = "state") |>
-  select(transcript, format, zip, state = state_name) |>
-  tbl()
-```
-
 ## Not in this chartbook yet
 
+- **Interviews**: transcripts are still being processed.
 - **Rural detail**: rural respondents can be split further (small towns,
   remote areas, commuting patterns) once there are enough of them.
 - **Open-ended answers**: the survey's and canvassing's open-text questions

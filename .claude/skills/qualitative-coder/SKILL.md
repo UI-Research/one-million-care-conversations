@@ -43,11 +43,14 @@ verbatim from the passage so the dashboard can highlight it.
 
 ## Standing decisions (ratification by Teresa/Bree pending)
 
-- Unit = participant speaker turn for transcripts; the letter is one segment;
+- Unit = participant speaker turn for group conversations; the whole answer to one
+  question for one-on-one interviews (2026-12-16, Bree reads them that way); the letter
+  is one segment;
   interviewer, facilitator, translator turns and facilitator questions are excluded.
   Unit = one answer for the open-ended questions.
 - Multi-label allowed. Participant Characteristics codes and CARE_RELATIONSHIP once per
-  participant, on the passage that states the fact.
+  participant, on the passage that states the fact. The coder drops later repeats
+  after the run (the model codes one unit at a time and cannot see them).
 - Code Spanish from the original; quote the Spanish.
 - Effort `medium`, adaptive thinking, 20 answers per call, 4 workers, for every
   benchmarked model, so runs are comparable.
@@ -57,12 +60,14 @@ verbatim from the passage so the dashboard can highlight it.
 ```sh
 Rscript scripts/nlp/00_ingest-codebook.R                     # newest codebook xlsx -> codebook.csv
 Rscript scripts/nlp/01_open-ended.R                          # survey/canvass/poll answers -> open_ended.csv
-export AWS_REGION=us-east-1                                  # credentials via the AWS chain (~/.Renviron has the keys)
-python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5 --limit 5          # smoke test, cents
-python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5                    # full run
-python scripts/nlp/02_code-text.py --model global.anthropic.claude-opus-5-5             # Opus 5.5 (legacy endpoint)
-python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5 --resume           # finish an interrupted run; refuses if the inputs changed
-python scripts/nlp/02_code-text.py --model anthropic.claude-sonnet-5 --tasks open_ended --codebook data/processed/codebook_v5.csv --answers data/processed/human-coding_answer_ids.txt --tag irr-v5   # Bree's IRR answers with her codebook (Rscript scripts/nlp/00_ingest-codebook.R 5 first)
+python scripts/nlp/00_create-bedrock-profiles.py              # once per model: copies tagged with the project code; every call uses them
+python scripts/nlp/02_code-text.py --model sonnet --limit 5          # smoke test, cents
+python scripts/nlp/02_code-text.py --model sonnet                    # full run
+python scripts/nlp/02_code-text.py --model opus                         # Opus 5.5
+python scripts/nlp/02_code-text.py --model sonnet --resume           # finish an interrupted run; refuses if the inputs changed
+python scripts/nlp/02_code-text.py --model sonnet --tasks open_ended --codebook data/processed/codebook_v5.csv --answers data/processed/human-coding_answer_ids.txt --tag irr-v5   # Bree's IRR answers with her codebook (Rscript scripts/nlp/00_ingest-codebook.R 5 first)
+python scripts/nlp/02_code-text.py --model sonnet --tasks transcripts --files grp-lf_00000_othr_20260811,ind-lf_00000_othr_20260819 --codebook data/processed/codebook_v7.csv --tag irr-v7-r2   # Bree's two IRR interviews
+Rscript scripts/nlp/06_irr-interviews.R                       # compare that run with Bree's coding
 python scripts/nlp/03_cost-report.py                          # rebuild COST-REPORT.md
 python scripts/nlp/04_compare-runs.py <run_a> <run_b>          # agreement tables + review files (gitignored)
 Rscript scripts/nlp/coding_dashboard.R [<run_id>] [site]      # dashboards (newest run by default); `site` = publish-ready copy

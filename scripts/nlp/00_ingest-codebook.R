@@ -69,6 +69,18 @@ codebook <- raw |>
          version = chosen$version) |>
   filter(!if_all(c(domain, code, definition), is.na))
 
+# Two rows of v5-v7 have their cells one column to the right: the include text
+# sits under Exclude ("respite programs" excluded from SOLUTION_RESPITE) and the
+# exclude text under Keywords. Moved back here until Bree fixes the file; a row
+# that no longer looks like this is left alone.
+shifted <- c(SOLUTION_RESPITE = "Temporary relief, respite programs", SUPPORT_IMPACTS = "Code when the text describes")
+is_shifted <- codebook$code %in% names(shifted) & str_starts(coalesce(codebook$exclude, ""), coalesce(shifted[codebook$code], "-"))
+codebook <- codebook |>
+  mutate(include  = if_else(is_shifted, exclude, include),
+         exclude  = if_else(is_shifted, keywords, exclude),
+         keywords = if_else(is_shifted, NA, keywords))
+if (any(is_shifted)) cli::cli_inform("Moved shifted cells back for {.val {codebook$code[is_shifted]}}")
+
 bad <- codebook |> filter(is.na(code) | is.na(definition) | is.na(domain))
 if (nrow(bad)) cli::cli_abort("{nrow(bad)} codebook row{?s} with an empty domain, code, or definition")
 dup <- codebook$code[duplicated(codebook$code)]

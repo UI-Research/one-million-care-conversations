@@ -225,14 +225,15 @@ Routing facts established empirically (not stated in any document):
     November). A complete row with no q1 has no answers at all.
   - **"TRUE" as an answer** appears only in partial exports (since June): 48
     answers from 39 people. Read as the "Other" box ticked with no text, and
-    counted as `_other`. Not confirmed with CAG.
+    counted as `_other`. Probably settled
+    in December 2026; not double-checked.
   - **Canvass 2.0 arrived** (c1 and c3, October): q2 is the checklist.
   - **`c4` phone banking**: 19,551 rows, 19,494 dated Oct 6. Teresa's rule
     (2026-12-11): q1 blank or "Rather not say" and q2 blank is a
     non-response. 4,723 rows meet it; 22 have text, all caller notes. The
     rule is **phone only**: at the door, rows with no checklist answers often
-    have a real comment. "No" is 93% of what is left; ask CAG whether it was
-    a spoken answer or a default.
+    have a real comment. "No" is 93% of what is left; CAG says it is
+    reasonable to assume these are real answers (December 2026).
   - **`c4` walk files overlap**: the September file runs to Oct 4 and the two
     October files share Oct 15. 678 repeated rows removed. After that, 111
     ID-and-day pairs still have more than one row (242 rows) with slightly

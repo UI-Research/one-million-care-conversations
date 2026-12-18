@@ -46,9 +46,9 @@ so far.
 
 **What the data cover so far**: `r format(nrow(survey), big.mark = ",")` survey
 responses submitted through `r through(survey)`,
-`r format(sum(!by_phone_bank), big.mark = ",")` canvassing contacts and
-`r format(sum(by_phone_bank), big.mark = ",")` phone-bank contacts through
-`r through(canvassing)`, and the interview transcripts delivered to date.
+`r format(nrow(canvassing), big.mark = ",")` canvassing contacts through
+`r through(canvassing)` (`r format(sum(by_phone_bank), big.mark = ",")` of them
+by phone bank), and the interview transcripts delivered to date.
 
 ## What's here
 
