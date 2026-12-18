@@ -32,12 +32,14 @@ canvassing         <- read_clean("canvassing")
 canvassing_revised <- read_clean("canvassing_revised")
 dictionary <- read_csv(here("data/processed/data-dictionary.csv"), show_col_types = FALSE)
 
-# both versions of the canvassing form; phone banking is reported on its own
+# both versions of the canvassing form, phone banking included (the coalition's
+# preference, December 2026); `phone_bank` keeps those calls flagged
 canvassing_all <- bind_rows(
-  select(canvassing, submitted_at, canvasser_zip),
+  canvassing |>
+    transmute(submitted_at, canvasser_zip, phone_bank = FALSE, answer = as.character(care_connection)),
   canvassing_revised |>
-    filter(!(form_version == "c4" & canvass_mode %in% "Phone")) |>
-    select(submitted_at, canvasser_zip)
+    transmute(submitted_at, canvasser_zip, phone_bank = form_version == "c4" & canvass_mode %in% "Phone",
+              answer = as.character(screener))
 )
 
 data_through <- max(as_date(survey$submitted_at), as_date(canvassing$submitted_at),
@@ -200,8 +202,11 @@ bind_rows(
   tbl()
 ```
 
-Responses by week, not counting phone banking. The survey's peaks line up with the coalition's outreach
-pushes (the May 29 launch and the July 21 Virtual Day of Action).
+Responses by week. The survey's peaks line up with the coalition's outreach
+pushes (the May 29 launch and the July 21 Virtual Day of Action). The tall
+canvassing bar in October is the phone bank: nearly all its
+`r format(sum(canvassing_all$phone_bank), big.mark = ",")` calls are dated
+October 6.
 
 ```{r}
 #| label: weekly
@@ -226,8 +231,11 @@ The survey asks for a ZIP code at the start of the demographic section, so
 we have one for `r sum(!is.na(survey$zip))` of the `r nrow(survey)` survey
 respondents (the rest stopped before that point). Canvassing records the
 canvasser's ZIP, not the respondent's, so it tells us where conversations
-happened. The canvassing counts cover both versions of the form and leave out
-phone banking.
+happened. The canvassing counts cover both versions of the form and include
+phone banking, where the files do not say whose ZIP is recorded.
+`r format(sum(is.na(canvassing_all$canvasser_zip)), big.mark = ",")` of the
+`r format(nrow(canvassing_all), big.mark = ",")` canvassing contacts have no ZIP
+and are not in the tables below; most of them are phone-bank calls.
 
 ```{r}
 #| label: states
@@ -966,18 +974,13 @@ the two versions of the question. The one used until August also counted
 people who know someone giving or receiving care, or who expect to need it;
 the current one asks, "Do you need care or is there someone in your life you
 help take care of?" Nearly all the answers are to the current question.
-Phone-bank calls are left out and shown separately below.
+Phone-bank calls are included.
 
 ```{r}
 #| label: funnel
 #| fig-height: 3
-care_answers <- bind_rows(
-  transmute(canvassing, submitted_at, answer = as.character(care_connection)),
-  canvassing_revised |>
-    filter(!(form_version == "c4" & canvass_mode %in% "Phone")) |>
-    transmute(submitted_at, answer = as.character(screener))
-) |>
-  filter(answer %in% c("Yes", "No"))
+care_answers <- filter(canvassing_all, answer %in% c("Yes", "No"))
+yes_rate <- \(data) percent(mean(data$answer == "Yes"), accuracy = 1)
 
 tibble(
   stage = fct_rev(fct_inorder(c("Answered yes or no", "Has a connection to care"))),
@@ -989,30 +992,33 @@ tibble(
   scale_x_continuous(labels = label_comma(), expand = expansion(mult = c(0, .12))) +
   labs(
     title = "Canvassing contacts and their connection to care",
-    subtitle = str_glue("{format(min(as_date(care_answers$submitted_at)), '%B %e')} to {format(max(as_date(care_answers$submitted_at)), '%B %e, %Y')}, not counting phone banking") |> str_squish(),
+    subtitle = str_glue("{format(min(as_date(care_answers$submitted_at)), '%B %e')} to {format(max(as_date(care_answers$submitted_at)), '%B %e, %Y')}, including phone banking") |> str_squish(),
     x = "Contacts", y = NULL
   )
 ```
 
+In all, `r yes_rate(care_answers)` said yes. That share mostly reflects the phone
+bank, which makes up `r percent(mean(care_answers$phone_bank), accuracy = 1)` of these
+answers: `r yes_rate(filter(care_answers, phone_bank))` said yes by phone, compared
+with `r yes_rate(filter(care_answers, !phone_bank))` in the rest of the canvassing.
+
 Canvassers also record the challenges people mention, from a short list. This
 chart combines both forms, which use the same list. The original form asked
 about challenges people had faced or expected to face; the current one asks,
-"What's been hard about that?" Phone-bank calls are left out, and so are the
-free-text answers the new form collected before it became a checklist.
+"What's been hard about that?" Phone-bank calls are included, but few of them
+have an answer here. The free-text answers the new form collected before it
+became a checklist are left out.
 
 ```{r}
 #| label: canvass-challenges
 #| fig-height: 5
-canvass_challenges <- bind_rows(
-  canvassing,
-  filter(canvassing_revised, !(form_version == "c4" & canvass_mode %in% "Phone"))
-) |>
+canvass_challenges <- bind_rows(canvassing, canvassing_revised) |>
   select(starts_with("canvass_challenges_")) |>
   selection_rates("canvass_challenges")
 plot_rates(
   canvass_challenges,
   "Challenges mentioned during canvassing",
-  str_glue("{format(unique(canvass_challenges$n_shown), big.mark = ',')} conversations with an answer; more than one allowed. Not counting phone banking")
+  str_glue("{format(unique(canvass_challenges$n_shown), big.mark = ',')} conversations with an answer; more than one allowed")
 )
 ```
 
@@ -1028,7 +1034,7 @@ door-to-door walks and phone banking and is much larger.
 
 The table covers both forms. The original form asked the question more
 broadly, and also counted people who know someone giving or receiving care.
-Not counting the phone-bank row, the contacts add up to
+Phone-bank calls have their own row. The contacts add up to
 `r format(nrow(canvassing_all), big.mark = ",")`, the same total as in "How many
 responses" above.
 
